@@ -54,7 +54,8 @@ result models and `utils.redaction`, so logs and every report share the same san
    environment file, loads collections and enabled requests, resolves `{{tasks.<id>.<output>}}`
    references into missing dependency edges when `infer_dependencies` is enabled, and validates the
    dependency graph before anything executes.
-4. Mode and tag filters select tasks. Their dependencies are added to the selection automatically.
+4. Mode and include/exclude tag filters select tasks. Dependencies of selected tasks are added
+   automatically, unless a required dependency is excluded, in which case the dependent is dropped.
 
 `build_run_setup` creates the shared objects for a run: a `Redactor`, a logger with the redacting
 filter, a `ScriptLoader` rooted at the project directory, and a read-only `SecretManager`.
