@@ -223,6 +223,34 @@ def _lookup_static_variable(
     return _MISSING_STATIC
 
 
+def _request_template_values(task: TaskSpec) -> Iterator[object]:
+    """Yield only request values that ``render_request`` actually interpolates."""
+
+    spec = task.request.request
+    yield spec.url
+    yield spec.params
+    yield spec.headers
+    yield spec.cookies
+    if spec.body is not None:
+        body = spec.body.model_dump(by_alias=True)
+        if spec.body.raw is None and spec.body.file is None:
+            # content_type is interpolated only for raw and file bodies.
+            body.pop("content_type", None)
+        yield body
+    if spec.auth is not None:
+        yield spec.auth.model_dump(by_alias=True)
+    yield from task.request.variables.values()
+
+
+def _reject_reserved_variable_names(names: Mapping[str, Any], source: str) -> None:
+    for name in names:
+        if isinstance(name, str) and name.startswith(OUTPUT_REFERENCE_PREFIX):
+            raise ConfigError(
+                f"Variable name {name!r} in {source} uses reserved prefix "
+                f"{OUTPUT_REFERENCE_PREFIX!r} (reserved for task output references)"
+            )
+
+
 def _collect_task_references(
     task: TaskSpec,
     *,
@@ -262,8 +290,7 @@ def _collect_task_references(
                 continue
             visit(resolved)
 
-    visit(task.request.request.model_dump(by_alias=True))
-    for value in task.request.variables.values():
+    for value in _request_template_values(task):
         visit(value)
     return references
 
@@ -305,6 +332,16 @@ def _resolve_task_references(
 
     env_values = environment_values or {}
     secrets = secret_names or set()
+    _reject_reserved_variable_names(config.variables, "project variables")
+    _reject_reserved_variable_names(env_values, "environment variables")
+    _reject_reserved_variable_names(secrets, "environment secrets")
+    for task in tasks:
+        _reject_reserved_variable_names(
+            task.collection_variables, f"collection {task.collection_name!r}"
+        )
+        _reject_reserved_variable_names(
+            task.request.variables, f"request {task.task_id!r} variables"
+        )
     registry: dict[str, tuple[str, str]] = {}
     task_order = {task.task_id: index for index, task in enumerate(tasks)}
     for task in tasks:

@@ -589,6 +589,76 @@ def test_output_reference_to_self_is_a_cycle(http_project, make_request) -> None
         load_project(root)
 
 
+def test_output_reference_in_unused_request_variable_is_available_to_scripts(
+    http_project, run_project, make_request
+) -> None:
+    requests = [
+        make_request(
+            "login",
+            method="POST",
+            url="{{base_url}}/login",
+            request_extra={"body": {"username": "demo", "password": "demo-pass"}},
+            assertions=[{"status": 200}],
+            extract={"access_token": "$.data.access_token"},
+        ),
+        make_request(
+            "profile",
+            url="{{base_url}}/echo",
+            variables={"auth_header": "Bearer {{tasks.login.access_token}}"},
+            scripts={"pre_request": "scripts/profile.py"},
+            assertions=[{"status": 200}],
+        ),
+    ]
+    script = '''
+def pre_request(ctx):
+    assert ctx.vars.get("auth_header") == "Bearer tok-123"
+'''
+    root = http_project(
+        requests,
+        extra_files={"scripts/__init__.py": "", "scripts/profile.py": script},
+    )
+    loaded = load_project(root)
+    profile = {task.task_id: task for task in loaded.tasks}["profile"]
+    assert [(dep.id, dep.outputs) for dep in profile.depends_on] == [("login", {})]
+    result, _r, _s = run_project(root, loaded=loaded)
+    assert result.success, [(t.task_id, t.status, t.errors) for t in result.tasks]
+
+
+def test_non_rendered_request_fields_do_not_create_output_edges(
+    http_project, make_request
+) -> None:
+    root = http_project(
+        [
+            make_request("login", extract={"token": "$.args.t"}),
+            make_request(
+                "client",
+                url="{{base_url}}/echo",
+                request_extra={"proxy": "http://{{tasks.login.token}}@proxy.test:8080"},
+            ),
+        ]
+    )
+    loaded = load_project(root)
+    client = {task.task_id: task for task in loaded.tasks}["client"]
+    assert client.depends_on == []
+
+
+def test_reserved_tasks_variable_names_are_rejected(
+    http_project, make_request
+) -> None:
+    root = http_project(
+        [
+            make_request(
+                "client",
+                url="{{base_url}}/echo",
+                variables={"tasks.login.token": "shadow"},
+            ),
+            make_request("login", extract={"token": "$.args.t"}),
+        ]
+    )
+    with pytest.raises(ConfigError, match="reserved prefix"):
+        load_project(root)
+
+
 def test_excluding_a_dependency_drops_dependent_tasks(
     http_project, run_project, make_request
 ) -> None:

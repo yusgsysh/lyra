@@ -47,7 +47,8 @@ ctx.env.names()
 Syntax is `{{ name }}`, with names matching `[A-Za-z_][A-Za-z0-9_.-]*`. Whitespace inside braces is
 allowed. Names starting with `tasks.` are reserved for qualified task-output references
 (`{{tasks.<task_id>.<output>}}`); they resolve from the `tasks.<id>.<output>` runtime entries
-supplied by DAG dependencies, not from static scopes.
+supplied by DAG dependencies, not from static scopes. Configuring a variable with the `tasks.`
+prefix is rejected at load time.
 
 Interpolation applies to the URL, params, headers, cookies, body (recursively), auth fields and
 variable values. Declarative assertion values and values assigned by scripts are not interpolated.
