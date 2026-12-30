@@ -1,0 +1,206 @@
+# apitest
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+`apitest` 用 YAML 描述 HTTP 接口测试，需要动态逻辑时直接写 Python。它就是个命令行工具：没有界面，
+不带 JavaScript 运行时，也不会替你自动改写 Postman 或 Bruno 里的脚本。
+
+## 快速开始
+
+需要 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/)。
+
+```bash
+uv sync
+
+uv run apitest --help
+uv run apitest validate ./example
+uv run apitest list ./example
+uv run apitest run ./example --workers 10 --report junit --output reports/junit.xml
+```
+
+仓库里的 `example/` 访问的是 `httpbin.org`，跑通需要联网。框架自身的测试用本地服务器，可以离线运行。
+
+新建项目，或者单独跑一个请求文件：
+
+```bash
+uv run apitest init ./my-api-tests --name "My API Tests"
+uv run apitest run example/requests/health.yaml
+```
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `apitest init [DIR] [--name NAME]` | 生成项目骨架 |
+| `apitest validate PATH [-e ENV]` | 检查配置、文件、环境和依赖 |
+| `apitest list PATH [--mode MODE] [--tags A,B]` | 列出请求、标签和依赖 |
+| `apitest run PATH ...` | 运行项目或单个请求 YAML |
+| `apitest import bruno SRC -o OUT` | 转换 Bruno collection |
+| `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | 转换 Postman v2.1 collection |
+| `apitest secrets init\|set\|list\|delete` | 管理 `secrets.enc` |
+
+运行参数常用的几个：
+
+```bash
+uv run apitest run ./api-project \
+  --env production \
+  --mode smoke \
+  --workers 10 \
+  --var base_url=https://api.example.com \
+  --report junit --output reports/junit.xml
+```
+
+模式其实就是标签筛选：`smoke` 选带 `smoke` 的请求，`regression` 选 `regression`，
+`integration` 选 `integration`，`full` 全选。`--tags smoke,authentication` 要求同时带上所有列出的
+标签。退出码 `0` 表示全部通过，`1` 表示测试或配置出错，`2` 表示命令行用法不对。完整参数见
+[docs/cli.md](docs/cli.md)。
+
+## 一个最小项目
+
+```yaml
+# project.yaml
+version: "1"
+name: Example API Tests
+settings:
+  timeout: 30
+  retry: {attempts: 3, delay: 1}
+environments:
+  default: development
+collections:
+  - name: Authentication
+    file: collections/authentication.yaml
+```
+
+```yaml
+# environments/development.yaml
+name: development
+variables:
+  base_url: https://dev.example.com
+secrets:
+  api_secret: {source: environment, key: API_SECRET}
+```
+
+```yaml
+# requests/login.yaml
+version: "1"
+id: login
+name: Login
+tags: [smoke, authentication]
+request:
+  method: POST
+  url: "{{base_url}}/api/login"
+  headers: {Content-Type: application/json}
+  body: {username: "{{username}}", password: "{{api_secret}}"}
+scripts:
+  pre_request: scripts/login.py
+  test: scripts/login.py
+assertions:
+  - status: 200
+  - json: {path: code, equals: 0}
+extract:
+  access_token: "$.data.access_token"
+```
+
+文件路径都相对于项目根目录解析，不允许指到目录外面。配置校验比较严格，未知字段、重复的 YAML 键和
+非法值都会报错，并指出是哪个文件、哪个字段。完整格式见 [docs/configuration.md](docs/configuration.md)。
+
+## 脚本钩子
+
+```python
+# scripts/login.py
+from scripts.signing import build_signature   # 普通的 Python import 就行
+
+
+def pre_request(ctx):
+    ctx.request.set_header("X-Signature", build_signature(ctx))
+
+
+def post_response(ctx):
+    ctx.vars.set("request_id", ctx.response.headers.get("X-Request-Id", ""))
+
+
+def test(ctx):
+    assert ctx.response.status == 200
+    assert ctx.response.json()["code"] == 0
+```
+
+单个请求的执行顺序：
+
+```text
+解析变量 -> pre_request -> 发送请求 -> post_response -> 提取 -> test -> 声明式断言
+```
+
+`pre_request` 抛异常时请求不会发出去。`post_response` 出错只会记录下来，后面的步骤照常执行。
+`test` 里抛 `AssertionError` 算断言失败，其他异常算脚本错误。脚本错误不会触发 HTTP 重试；脚本文件或
+钩子函数不存在的话直接跳过。
+
+钩子里可以拿到 `ctx.request`、只读的 `ctx.response`，以及 `ctx.vars`、`ctx.env`、`ctx.crypto`、
+`ctx.logger`、`ctx.config`、`ctx.data`。具体用法见 [docs/scripting.md](docs/scripting.md)。
+
+## 依赖、Secret 和报告
+
+```yaml
+requests:
+  - id: login
+    file: requests/login.yaml
+  - id: get_user
+    file: requests/get_user.yaml
+    depends_on:
+      - id: login
+        outputs:
+          token: access_token
+  - id: health
+    file: requests/health.yaml
+```
+
+写 `depends_on: [login]` 的任务会继承 login 的运行时变量和 Cookie。`outputs` 把依赖任务提取出来的值
+映射成子任务的变量。多个依赖设置了同一个变量时，按配置里声明的顺序覆盖，谁最后跑完不影响结果；
+命令行传入的 `--var` 不会被覆盖。每个任务都有自己独立的变量、Cookie、HTTP 客户端和 `ctx.data`。
+依赖失败后，下游任务标记为跳过，不相关的任务继续执行。`--timeout` 会取消还没开始的任务，并限制
+在途请求的超时；`--fail-fast` 在第一个失败出现后取消剩余任务。
+
+Secret 存在项目根目录的 `secrets.enc` 里，用口令派生出的密钥加密（PBKDF2-HMAC-SHA256 + Fernet），
+口令本身不会落盘。
+
+```bash
+export APITEST_SECRETS_PASSPHRASE='use-a-strong-passphrase'
+uv run apitest secrets init
+uv run apitest secrets set API_SECRET
+uv run apitest secrets list
+```
+
+解析出来的 Secret、认证凭据、Cookie 和名字看起来敏感的字段，在日志、终端输出以及两种报告文件里
+都会做脱敏。变量和 Secret 的细节见 [docs/variables.md](docs/variables.md)，调度部分见
+[docs/scheduler.md](docs/scheduler.md)。
+
+## 文档
+
+目前详细文档都是英文的：
+
+- [架构](docs/architecture.md)
+- [配置](docs/configuration.md)
+- [命令行](docs/cli.md)
+- [变量与 Secret](docs/variables.md)
+- [脚本 API](docs/scripting.md)
+- [加密工具](docs/crypto.md)
+- [DAG 调度](docs/scheduler.md)
+- [导入器](docs/importer.md)
+- [CI/CD](docs/ci-cd.md)
+
+## 不做什么
+
+- 没有 GUI 或 TUI。
+- 不内置 JavaScript 运行时。导入时会把 JS 单独拷出来，方便你手工迁移，但不会执行，也不会翻译成 Python。
+- 不支持 HTTP/3、SSE 和 WebSocket，核心也不包含 SM2/SM3/SM4。
+- 声明式断言里的期望值是写死的。需要计算期望值时，用 `test(ctx)`。
+
+## 开发
+
+```bash
+uv sync
+uv run pytest
+```
+
+## 许可证
+
+[MIT](LICENSE)

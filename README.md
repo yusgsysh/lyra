@@ -1,49 +1,14 @@
 # apitest
 
-**A Python-first CLI framework for HTTP API automation testing.**
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-`apitest` is not a GUI/TUI and not a thin HTTP client wrapper. It is a complete, YAML-driven
-API test framework: projects, collections, environments, five-scope variables, encrypted secrets,
-Python lifecycle hooks (no JavaScript runtime), a cryptography toolkit, DAG scheduling with
-context isolation, declarative assertions, and terminal / JSON / JUnit XML reports for CI/CD.
-
-```text
-apitest = native YAML projects + Python hooks + DAG engine + reporting + importers (Bruno/Postman)
-```
-
-## Highlights
-
-- **Native YAML standard** (`version: "1"`) validated with strict Pydantic schemas. Unknown fields,
-  duplicate YAML keys and invalid values fail with file/field locations. Configuration models are
-  frozen and never rewritten during a run.
-- **Five variable scopes** with strict precedence:
-  `request > runtime > collection > environment > global`, nested `{{variable}}` interpolation,
-  cycle/undefined detection, `.env` and OS injection, CLI overrides, source tracking and automatic
-  redaction of sensitive values.
-- **Encrypted secrets** (`secrets.enc`) using reviewed primitives from `cryptography`
-  (PBKDF2-HMAC-SHA256 + Fernet), plus OS environment and CLI secret injection.
-- **Python-only scripting**: `pre_request(ctx)`, `post_response(ctx)`, `test(ctx)`. Normal Python
-  imports (`from scripts.signing import sign_request`), third-party packages and standard `assert`.
-  No JavaScript runtime is bundled, invoked or emulated.
-- **Crypto toolkit** exposed as `ctx.crypto` and `apitest.crypto`: MD5/SHA-1/SHA-256/SHA-384/SHA-512,
-  HMAC, RSA (PKCS#1 v1.5, PSS, OAEP, PEM/DER), AES-GCM/CBC/ECB, Base64/Base64URL/Hex/URL encodings.
-- **HTTP engine** built on HTTPX: all common methods, query params, headers, JSON/form/multipart/file
-  bodies, cookies, Basic/Bearer/API-key/custom auth, redirects, TLS and proxy options, per-phase
-  timeouts and safe retries (idempotency-aware, explicit logs).
-- **DAG scheduler** with dependency validation (missing/duplicate/cycle detection), bounded
-  concurrency, deterministic variable/cookie propagation, per-chain context isolation, statuses
-  `PENDING/RUNNING/PASSED/FAILED/SKIPPED/CANCELLED`, run-wide timeout and `--fail-fast`.
-- **Reports**: Rich terminal summary, structured JSON and JUnit XML (GitHub Actions, GitLab CI,
-  Jenkins). Secrets, `Authorization`, cookies and sensitive fields are redacted everywhere.
-- **Importers**: Bruno collections and Postman Collection v2.1 (+ Postman environments) convert to
-  native YAML. JavaScript is extracted for manual migration, never executed or auto-translated.
-
-## Requirements
-
-- Python **3.12+**
-- [uv](https://docs.astral.sh/uv/) for dependency and environment management
+`apitest` runs HTTP API tests described in YAML, with plain Python for anything dynamic. It's a
+single CLI tool: no GUI, no JavaScript runtime, and no automated translation of Postman or Bruno
+scripts.
 
 ## Quick start
+
+You need Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
@@ -54,69 +19,45 @@ uv run apitest list ./example
 uv run apitest run ./example --workers 10 --report junit --output reports/junit.xml
 ```
 
-The bundled [`example/`](example/) project demonstrates secrets via `.env`/environment variables,
-DAG variable passing (explicit output mapping and automatic inheritance), cookie inheritance,
-Python hooks with a normal `scripts.*` import, HMAC signing via `ctx.crypto`, and declarative
-assertions. It targets public `httpbin.org`, so it needs network access; the unit/integration test
-suite runs against a local HTTP server.
+The bundled `example/` project calls `httpbin.org`, so running it needs network access. The test
+suite spins up a local server and works offline.
 
-Run a single request file:
-
-```bash
-uv run apitest run example/requests/health.yaml
-```
-
-Create a new starter project:
+To start a new project or run one request file on its own:
 
 ```bash
 uv run apitest init ./my-api-tests --name "My API Tests"
-uv run apitest validate ./my-api-tests
-uv run apitest run ./my-api-tests
+uv run apitest run example/requests/health.yaml
 ```
 
-## CLI at a glance
+## Commands
 
-| Command | Purpose |
+| Command | What it does |
 |---|---|
-| `apitest init [DIR] [--name NAME]` | Create a starter project without overwriting `project.yaml` |
-| `apitest validate PATH [-e ENV]` | Validate schemas, environments, files and the dependency graph |
-| `apitest list PATH [--mode MODE] [--tags A,B]` | List requests and their tags/dependencies |
-| `apitest run PATH ...` | Execute a project or one request file |
-| `apitest import bruno SRC -o OUT` | Convert a Bruno collection to native YAML |
-| `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert Postman v2.1 collection/environments |
-| `apitest secrets init/set/list/delete` | Manage `secrets.enc` |
+| `apitest init [DIR] [--name NAME]` | Create a starter project |
+| `apitest validate PATH [-e ENV]` | Check config, files, environments and dependencies |
+| `apitest list PATH [--mode MODE] [--tags A,B]` | List requests, tags and dependencies |
+| `apitest run PATH ...` | Run a project or a single request YAML |
+| `apitest import bruno SRC -o OUT` | Convert a Bruno collection |
+| `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert a Postman v2.1 collection |
+| `apitest secrets init\|set\|list\|delete` | Manage `secrets.enc` |
 
-Common `run` options:
+Common run flags:
 
 ```bash
-uv run apitest run ./example \
-  --env development \
+uv run apitest run ./api-project \
+  --env production \
   --mode smoke \
   --workers 10 \
-  --var base_url=https://staging.example.com \
-  --secret api_secret=... \
-  --report junit \
-  --output reports/junit.xml
+  --var base_url=https://api.example.com \
+  --report junit --output reports/junit.xml
 ```
 
-See [docs/cli.md](docs/cli.md) for every option, exit code and example.
+Modes are just tag filters: `smoke` picks `smoke`, `regression` picks `regression`,
+`integration` picks `integration`, and `full` picks everything. Passing `--tags smoke,authentication`
+requires every listed tag to be present. Exit code `0` means everything passed, `1` means a test or
+config failure, and `2` means bad CLI usage. All options are in [docs/cli.md](docs/cli.md).
 
-### Modes and tags
-
-Built-in modes are plain, maintainable tag filters (no hidden engine behavior):
-
-| Mode | Required tags |
-|---|---|
-| `smoke` | `smoke` |
-| `regression` | `regression` |
-| `integration` | `integration` |
-| `full` | none (all requests) |
-
-`--tags smoke,authentication` requires **all** listed tags (AND). Combining `--mode` and `--tags`
-unions the required tags. Dependencies of selected requests are included automatically so the DAG
-remains executable. If no request matches, the run fails with a clear error.
-
-## Native configuration
+## A small project
 
 ```yaml
 # project.yaml
@@ -124,9 +65,7 @@ version: "1"
 name: Example API Tests
 settings:
   timeout: 30
-  retry:
-    attempts: 3
-    delay: 1
+  retry: {attempts: 3, delay: 1}
 environments:
   default: development
 collections:
@@ -139,21 +78,8 @@ collections:
 name: development
 variables:
   base_url: https://dev.example.com
-  username: test_user
 secrets:
-  api_secret:
-    source: environment
-    key: API_SECRET
-```
-
-```yaml
-# collections/authentication.yaml
-version: "1"
-name: Authentication
-requests:
-  - id: login
-    file: requests/login.yaml
-    tags: [smoke]
+  api_secret: {source: environment, key: API_SECRET}
 ```
 
 ```yaml
@@ -162,45 +88,34 @@ version: "1"
 id: login
 name: Login
 tags: [smoke, authentication]
-
 request:
   method: POST
   url: "{{base_url}}/api/login"
-  headers:
-    Content-Type: application/json
-  body:
-    username: "{{username}}"
-    password: "{{api_secret}}"
-  timeout: 30
-
+  headers: {Content-Type: application/json}
+  body: {username: "{{username}}", password: "{{api_secret}}"}
 scripts:
   pre_request: scripts/login.py
-  post_response: scripts/login.py
   test: scripts/login.py
-
 assertions:
   - status: 200
-  - json:
-      path: code
-      equals: 0
-
+  - json: {path: code, equals: 0}
 extract:
   access_token: "$.data.access_token"
 ```
 
-All configured paths are resolved relative to the project root and may not escape it. Unknown
-fields are rejected. The format is documented in [docs/configuration.md](docs/configuration.md).
+Paths are resolved from the project root, and nothing outside that root is allowed. Configs are
+strict: unknown fields, duplicate YAML keys and bad values are rejected with the file and field
+named. See [docs/configuration.md](docs/configuration.md) for the full schema.
 
-## Python hooks
+## Hooks
 
 ```python
 # scripts/login.py
-from scripts.signing import build_signature   # normal Python import
+from scripts.signing import build_signature   # ordinary Python imports work
 
 
 def pre_request(ctx):
     ctx.request.set_header("X-Signature", build_signature(ctx))
-    ctx.logger.info("request prepared")
 
 
 def post_response(ctx):
@@ -212,131 +127,78 @@ def test(ctx):
     assert ctx.response.json()["code"] == 0
 ```
 
-Lifecycle order per request:
+Each request goes through:
 
 ```text
-load request -> resolve variables -> pre_request(ctx) -> build HTTP request
--> send HTTP -> receive response -> post_response(ctx) -> extract
--> test(ctx) -> declarative assertions -> result
+resolve variables -> pre_request -> send -> post_response -> extract -> test -> assertions
 ```
 
-Failure semantics are explicit: `pre_request` errors abort before any HTTP call; `post_response`
-errors are recorded as script errors while extraction, `test` and assertions still run; an
-`AssertionError` in `test` becomes a failed test assertion while any other exception is a script
-error. Script errors never trigger HTTP retries. Missing scripts or missing hooks are skipped.
-See [docs/scripting.md](docs/scripting.md) for the full `ctx` API.
+If `pre_request` raises, no HTTP request is sent. An error in `post_response` is recorded but the
+rest of the steps still run. `AssertionError` inside `test` counts as a failed assertion; any other
+exception is a script error. Script errors don't trigger HTTP retries, and missing script files or
+hooks are simply skipped.
 
-## DAG execution
+Hooks get `ctx.request`, read-only `ctx.response`, `ctx.vars`, `ctx.env`, `ctx.crypto`,
+`ctx.logger`, `ctx.config` and `ctx.data`. The full API is in [docs/scripting.md](docs/scripting.md).
+
+## Dependencies, secrets and reports
 
 ```yaml
 requests:
   - id: login
     file: requests/login.yaml
-
   - id: get_user
     file: requests/get_user.yaml
     depends_on:
       - id: login
         outputs:
           token: access_token
-
   - id: health
     file: requests/health.yaml
 ```
 
-- `depends_on: [login]` automatically inherits the dependency's **runtime variables** and cookies.
-- `depends_on: [{id: login, outputs: {token: access_token}}]` passes only the named extracted
-  outputs (mapped to the child variable name on the left).
-- Multiple dependencies merge strictly in **declared order**, never completion order; later
-  dependencies/mappings win conflicts. CLI `--var` overrides are protected from inheritance.
-- Every task builds its own variable scopes and cookie jar from deep copies. Sibling chains never
-  share mutable variables or cookies; a join merges its dependencies deterministically.
-- A failed/skipped/cancelled task causes dependents to be `SKIPPED` with a reason; independent
-  tasks keep running. Missing dependencies, duplicate dependency entries and cycles fail before
-  execution.
-- `--timeout SECONDS` cancels pending tasks and caps in-flight HTTP timeouts; `--fail-fast` cancels
-  pending work after the first failure.
+A task with `depends_on: [login]` inherits the dependency's runtime variables and cookies. `outputs`
+maps extracted values from a dependency to variables on the child. When several dependencies set
+the same variable, the last one listed in the config wins (not the last one to finish), and CLI
+`--var` values are never overwritten. Every task gets its own variables, cookies, HTTP client and
+`ctx.data`. If a dependency fails, its dependents are skipped while unrelated tasks keep going.
+`--timeout` cancels pending work and bounds in-flight requests; `--fail-fast` cancels pending work
+after the first failure.
 
-Full rules and conflict semantics: [docs/scheduler.md](docs/scheduler.md).
-
-## Secrets
+Secrets live in `secrets.enc` in the project root, encrypted with a key derived from a passphrase
+(PBKDF2-HMAC-SHA256 + Fernet). The passphrase itself is never stored.
 
 ```bash
-export APITEST_SECRETS_PASSPHRASE='use-a-strong-passphrase'   # or set *_FILE
+export APITEST_SECRETS_PASSPHRASE='use-a-strong-passphrase'
 uv run apitest secrets init
 uv run apitest secrets set API_SECRET
 uv run apitest secrets list
-uv run apitest secrets delete API_SECRET
 ```
 
-`secrets.enc` stores a Fernet token; its key is derived from the passphrase with
-PBKDF2-HMAC-SHA256 (600,000 iterations, random 16-byte salt). The passphrase is never stored in
-config. Precedence for a declared alias: `--secret NAME=VALUE` > declaration source
-(`environment` reads the process environment and `.env`; `encrypted` reads `secrets.enc`). Resolved
-secrets are automatically registered for redaction and are never printed by CLI commands, logs,
-terminal output, JSON or JUnit reports. See [docs/variables.md](docs/variables.md) and
-[docs/ci-cd.md](docs/ci-cd.md).
+Resolved secrets, auth credentials, cookies and sensitive-looking fields are redacted in logs,
+terminal output and both report formats. More on variables and secrets in
+[docs/variables.md](docs/variables.md); scheduling details are in [docs/scheduler.md](docs/scheduler.md).
 
-## Reports and exit codes
-
-```bash
-uv run apitest run ./example --report json  --output reports/result.json
-uv run apitest run ./example --report junit --output reports/junit.xml
-```
-
-- The terminal summary (Rich) is always printed.
-- `--report json` writes the full structured result plus a summary block; `--report junit` writes
-  JUnit XML with `tests/failures/errors/skipped` counts, per-request assertions, durations and
-  error details. Defaults when `--output` is omitted: `apitest-report.json` / `apitest-junit.xml`.
-- Exit codes: `0` all requests passed; `1` any test/script/HTTP/dependency failure, run timeout,
-  cancelled/skipped work, or configuration error; `2` invalid CLI usage.
-- HTTP 4xx/5xx responses are data, not transport failures: an explicit `status` assertion (or test
-  hook) decides pass/fail. Transport/timeout errors fail the request. A request without assertions
-  or test checks passes as long as the exchange succeeded.
-
-## Project layout
-
-```text
-apitest/
-├── pyproject.toml, uv.lock
-├── src/apitest/
-│   ├── cli.py, config.py
-│   ├── core/         # project loading, variables, secrets, request/response, assertions, results
-│   ├── engine/       # DAG validation, scheduler, worker, executor, lifecycle
-│   ├── http/         # HTTPX client, transport, retry, cookies, models
-│   ├── scripting/    # loader, ctx API, helpers, ctx.crypto facade
-│   ├── crypto/       # hash, hmac, rsa, aes, encoding, keys
-│   ├── variables/    # manager, resolver, interpolation, environment/.env
-│   ├── importers/    # base, bruno, postman, migration report helpers
-│   ├── reporting/    # terminal, json, junit
-│   └── utils/        # paths/YAML, logging, redaction
-├── tests/unit, tests/integration, tests/conftest.py
-├── example/          # runnable showcase project
-├── examples/ci/      # GitHub Actions / GitLab CI / Jenkins samples
-└── docs/
-```
-
-## Documentation
+## Docs
 
 - [Architecture](docs/architecture.md)
-- [Configuration reference](docs/configuration.md) — native YAML schema (`version: "1"`)
-- [CLI reference](docs/cli.md)
-- [Variables and secrets](docs/variables.md)
-- [Python scripting API](docs/scripting.md)
-- [Cryptography toolkit](docs/crypto.md)
-- [DAG scheduler and isolation](docs/scheduler.md)
-- [Importers: Bruno and Postman](docs/importer.md)
-- [CI/CD integration](docs/ci-cd.md)
+- [Configuration](docs/configuration.md)
+- [CLI](docs/cli.md)
+- [Variables & secrets](docs/variables.md)
+- [Scripting API](docs/scripting.md)
+- [Cryptography](docs/crypto.md)
+- [DAG scheduler](docs/scheduler.md)
+- [Importers](docs/importer.md)
+- [CI/CD](docs/ci-cd.md)
 
-## Explicit non-goals for v0.1
+## What it doesn't do
 
-- No GUI, TUI, web dashboard or interactive request builder.
-- No JavaScript runtime (Node.js, Bun, Deno, QuickJS) and no automatic JavaScript-to-Python
-  translation. Imported JS is extracted for manual rewriting.
-- No HTTP/3, SSE or WebSocket support.
-- No SM2/SM3/SM4 in the core (the crypto package is structured for extension modules).
-- Declarative assertion expected values are literal configuration values (they are not interpolated
-  with `{{variables}}`); compute dynamic expectations in `test(ctx)`.
+- No GUI or TUI.
+- No JavaScript runtime. Imported JS is copied out for you to port by hand; it is never executed or
+  turned into Python.
+- No HTTP/3, SSE or WebSocket support, and no SM2/SM3/SM4 in the core.
+- Declarative assertion values are static. Use `test(ctx)` when you need to compute an expected
+  value.
 
 ## Development
 
@@ -344,8 +206,6 @@ apitest/
 uv sync
 uv run pytest
 ```
-
-The test suite uses only local test servers and does not require internet access.
 
 ## License
 
