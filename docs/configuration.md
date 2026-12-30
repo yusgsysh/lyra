@@ -1,155 +1,140 @@
-# Configuration reference (native YAML, `version: "1"`)
+# Configuration
 
-YAML is the only native request/project configuration format. Files are parsed with PyYAML's safe
-loader plus duplicate-key rejection, validated into frozen Pydantic models with `extra="forbid"`,
-and never rewritten by the framework. Unknown fields produce an error with the file and field path
-(for example `project.yaml: settings.unknown: Extra inputs are not permitted`).
+All configuration is YAML (`version: "1"`), parsed with duplicate-key rejection and validated into
+frozen Pydantic models with `extra="forbid"`. Files are never rewritten. Errors name the file and
+field, e.g. `project.yaml: settings.unknown: Extra inputs are not permitted`.
 
-Project/collection/request documents require `version: "1"`. Environment documents may omit
-`version` (it defaults to `"1"`); any other version is rejected.
-
-All configured file paths are resolved **relative to the project root** (the directory containing
-`project.yaml`) and must stay inside it. Absolute paths are accepted only if they resolve inside the
-project root. Escaping paths raise `PathEscapeError`. Missing collection/request files are errors;
-missing script files are skipped at runtime by design; missing file-upload paths fail the request
-with an HTTP/build error.
+Project, collection and request files require `version: "1"`. Environment files may omit it.
+Every configured path resolves relative to the project root (the directory with `project.yaml`)
+and must stay inside it; absolute paths are fine only when they point inside the root. Missing
+collection/request files are errors, missing script files are skipped at runtime, and missing
+upload files fail the request.
 
 ## `project.yaml`
 
 ```yaml
-version: "1"                     # required, must be the string "1"
-name: Example API Tests          # required
+version: "1"
+name: Example API Tests
 description: Optional text
 
 settings:
-  timeout: 30                    # number (>0) OR object {connect, read, write, pool}
+  timeout: 30                    # number or {connect, read, write, pool}
   retry:
-    attempts: 3                  # 1..100; total attempts including the first
-    delay: 1                     # seconds before the first retry (>=0)
-    backoff: 1.0                 # multiplier per failed attempt (>=1.0)
-    max_delay: null              # optional cap in seconds
-    retry_statuses: [502, 503]   # optional HTTP statuses that trigger transport retries
-    retry_non_idempotent: false  # default: POST/PATCH are not retried
+    attempts: 3                  # 1..100, includes the first try
+    delay: 1                     # seconds before the first retry
+    backoff: 1.0                 # multiplier per failed attempt (>= 1.0)
+    max_delay: null              # optional cap
+    retry_statuses: [502, 503]   # HTTP statuses that also trigger a retry
+    retry_non_idempotent: false  # POST/PATCH not retried by default
   follow_redirects: true
-  verify_tls: true               # bool OR path string to a CA bundle (relative to project root)
+  verify_tls: true               # bool or CA bundle path
   proxy: null                    # e.g. "http://proxy.example.test:8080"
-  workers: 4                     # default maximum concurrent requests (>=1)
-  env_file: .env                 # base .env file; optional, ignored if absent
-  secrets_file: secrets.enc      # encrypted secrets store path relative to root
+  workers: 4                     # default --workers (>= 1)
+  env_file: .env
+  secrets_file: secrets.enc
 
 variables:                       # Global scope
   base_url: https://api.example.com
 
 environments:
-  default: development           # optional; used when --env/-e is omitted
-  directory: environments        # where <name>.yaml / <name>.yml files are discovered
-  files:                         # optional explicit name -> file mapping (takes precedence)
+  default: development
+  directory: environments        # finds <name>.yaml / <name>.yml
+  files:                         # explicit mapping wins over directory
     production: config/prod.yaml
 
-collections:                     # ordered; names must be unique
+collections:
   - name: Authentication
     file: collections/authentication.yaml
 ```
 
-### `settings` details
+- `timeout` as a number applies to all phases. As a mapping, omitted phases default to
+  `connect: 5`, `read: 30`, `write: 30`, `pool: 5`; every value must be `> 0`. A request timeout
+  replaces the project timeout.
+- A request `retry` replaces the whole retry block. Delay is
+  `delay * backoff ** (failed_attempt - 1)`, capped by `max_delay`.
+- `verify_tls: false` skips verification; a string points to a CA bundle that must exist.
+- `proxy` goes to HTTPX for HTTP and HTTPS; normal `NO_PROXY` handling still applies.
 
-- `timeout`: a number applies to connect/read/write/pool. An object may set any of `connect`,
-  `read`, `write`, `pool`; omitted fields default to `connect: 5`, `read: 30`, `write: 30`,
-  `pool: 5`. All values must be `> 0`. A request `timeout` replaces the project-level timeout.
-- `retry`: a request `retry` replaces the whole project-level retry block. `attempts` counts the
-  first try (1 = no retry). Delays are `delay * backoff ** (failed_attempt - 1)`, capped by
-  `max_delay`.
-- `verify_tls`: `false` disables verification; a string points to a CA bundle file that must exist.
-- `proxy`: passed to HTTPX for both HTTP and HTTPS. Ambient `NO_PROXY`/trust-env behavior still
-  applies.
-- `workers`: default for `--workers`; also validated by the config schema.
+### Dotenv and environment layers
 
-### `.env` and environment loading
+`settings.env_file` (default `.env`) is loaded if present. Supported syntax: `KEY=VALUE`, optional
+`export`, single or double quotes, empty values, `#` comments and trailing comments, plus `\n`,
+`\r`, `\t`, `\"`, `\\` escapes in double quotes.
 
-1. `settings.env_file` (default `.env`) is parsed if it exists. Supported syntax: `KEY=VALUE`,
-   optional `export`, single/double quotes, empty values, `#` comments and inline comments after
-   unquoted/quoted values, `\n`, `\r`, `\t`, `\"`, `\\` escapes in double quotes.
-2. If the selected environment sets `env_file`, that file **must exist** and overrides keys from the
-   base `.env`.
-3. Environment layer values are assembled lowest to highest, then exposed in the `environment`
-   scope (also accessible via `ctx.env.get(...)`):
-   - base `.env` entries
-   - environment-specific `env_file` entries
-   - environment `inject_env` entries copied from the OS process environment
-   - environment YAML `variables`
-   - resolved secret aliases and CLI `--secret` names (always marked sensitive)
-4. OS environment variables are **not** injected wholesale. Use `inject_env` to copy selected names,
-   or `secrets` declarations with `source: environment`.
+If the selected environment has an `env_file`, that file must exist and overrides base `.env`
+keys.
+
+The environment scope is assembled lowest to highest:
+
+1. base `.env`
+2. environment-specific `env_file`
+3. `inject_env` from the process environment
+4. environment YAML `variables`
+5. resolved secret aliases and CLI `--secret` names (always sensitive)
+
+Process variables aren't copied wholesale: list the ones you want in `inject_env`, or declare a
+secret so the value is marked sensitive.
 
 ## Environment file
 
 ```yaml
-version: "1"            # optional, defaults to "1"
-name: development       # required; must match the requested environment name / file stem
+version: "1"            # optional
+name: development       # required, matches the requested name / file stem
 description: optional
 
 variables:
   base_url: https://dev.example.com
-  username: test_user
 
-inject_env:             # list form: copy same-named OS variables
+inject_env:             # copy same-named OS variables
   - BUILD_NUMBER
-  # or mapping form: local variable name -> OS variable name
+  # mapping form: local name -> OS variable
   # ci_commit: GIT_COMMIT
 
 secrets:
-  api_secret:           # alias visible as {{api_secret}} and ctx.env.get_secret("api_secret")
-    source: environment # "environment" (default lookup below) or "encrypted" (secrets.enc)
-    key: API_SECRET     # OS/.env variable name (environment) or secret name in secrets.enc
+  api_secret:
+    source: environment   # or "encrypted"
+    key: API_SECRET       # OS/.env variable, or secret name in secrets.enc
   db_password:
     source: encrypted
     key: DB_PASSWORD
 ```
 
-- Environment lookup: selected with `--env`, otherwise `environments.default`; if neither is set, no
-  environment file is loaded (`.env`/inject/secret layers are still empty).
-- Environment names must match `[A-Za-z0-9_.-]+`; `environments.files[name]` wins over
-  `<directory>/<name>.yaml` (then `.yml`).
-- `secrets.<alias>.source: environment`: `key or alias` is read from the OS process environment
-  first, then from the effective dotenv map (base `.env` + env-specific file). Missing variables
-  fail the run before any request executes.
-- `secrets.<alias>.source: encrypted`: `key or alias` is read from `settings.secrets_file` using
-  the passphrase from `APITEST_SECRETS_PASSPHRASE`/`APITEST_SECRETS_PASSPHRASE_FILE` (never
-  prompted during `run`). Missing passphrase/file/secret fails clearly.
-- Every resolved secret alias is added to the environment scope as a **sensitive** variable, so
-  `{{api_secret}}`, `ctx.vars.get("api_secret")`, `ctx.env.get("api_secret")` and
-  `ctx.env.get_secret("api_secret")` all work. If an environment YAML variable has the same name as
-  a secret alias, the secret wins. CLI `--var` (runtime) and request variables still outrank it.
+- Selection uses `--env`, else `environments.default`. With neither, no environment loads.
+- Names match `[A-Za-z0-9_.-]+`. `environments.files[name]` beats `<directory>/<name>.yaml`, then
+  `.yml`.
+- `source: environment` reads the process environment first, then the dotenv map. A missing
+  variable fails the run before any request runs.
+- `source: encrypted` reads `settings.secrets_file` with `APITEST_SECRETS_PASSPHRASE` or
+  `APITEST_SECRETS_PASSPHRASE_FILE`; `run` never prompts. Missing passphrase, file or secret fails
+  the run.
+- Resolved aliases are sensitive and available through `{{alias}}`, `ctx.vars.get`,
+  `ctx.env.get` and `ctx.env.get_secret`. They override same-named environment variables; CLI
+  `--var` and request variables still outrank them.
 
 ## Collection file
 
 ```yaml
 version: "1"
 name: Authentication
-description: optional
-tags: [api]                 # added to every request in this collection
+tags: [api]                 # added to every request
 variables:                  # Collection scope
   tenant: demo
 requests:
-  - id: login               # globally unique task id ([A-Za-z_][A-Za-z0-9_.-]*)
+  - id: login               # globally unique task ID
     file: requests/login.yaml
-    tags: [smoke]           # collection-entry tags
-    enabled: true           # false removes the task entirely
+    tags: [smoke]
+    enabled: true
     depends_on:
-      - setup               # string form: automatic runtime/cookie inheritance
-      - id: seed            # object form: explicit output mapping (child <- source)
+      - setup               # automatic runtime/cookie inheritance
+      - id: seed            # explicit mapping: child <- source
         outputs:
           token: access_token
 ```
 
-- File paths are relative to the project root, not the collection file.
-- The `id` in the collection entry is the DAG task ID (and report ID); the `id` inside the request
-  YAML is the request's own identifier. Use the same value by convention.
-- Effective tags = request `tags` + collection `tags` + entry `tags`, lowercased and de-duplicated.
-- Duplicate task IDs across the project, duplicate request IDs within a collection, duplicate
-  dependency entries, unknown dependencies and cycles are configuration errors.
-- Disabled entries are skipped and are not part of the DAG (another task depending on a disabled ID
-  fails validation as an unknown dependency).
+Paths resolve from the project root, not the collection directory. Entry `id` is the DAG and report
+ID. Effective tags are request tags + collection tags + entry tags, lowercased and de-duplicated.
+Duplicate task IDs, duplicate dependencies, unknown dependencies and cycles are errors.
+`enabled: false` removes an entry from the graph, so depending on it is an unknown-dependency error.
 
 ## Request file
 
@@ -157,194 +142,136 @@ requests:
 version: "1"
 id: login
 name: Login
-description: optional
 tags: [smoke, authentication]
-
-variables:                  # Request scope (highest variable priority)
-  device: web
+variables: {device: web}    # Request scope, highest priority
 
 request:
-  method: POST              # GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS (case-insensitive)
+  method: POST              # GET POST PUT PATCH DELETE HEAD OPTIONS
   url: "{{base_url}}/api/login"
   params:
-    debug: true             # scalar or list of scalars; null values are omitted
-    tag: [a, b]             # repeated query parameters
-  headers:
-    Content-Type: application/json
-  body:                     # see "Request bodies"
-    username: "{{username}}"
-    password: "{{password}}"
-  auth:                     # see "Authentication"
-    type: bearer
-    token: "{{access_token}}"
-  timeout:                  # number or {connect, read, write, pool}
-    connect: 5
-    read: 30
-  retry:                    # replaces project-level retry policy
-    attempts: 3
-    delay: 1
-    retry_statuses: [502, 503]
-  follow_redirects: true    # optional override of project setting
-  verify_tls: true          # optional bool or CA bundle path
-  proxy: null               # optional override
-  cookies:
-    preset: value           # sent with this request only (not persisted to the chain jar)
+    debug: true             # scalar or list; null omitted
+    tag: [a, b]             # repeated query parameter
+  headers: {Content-Type: application/json}
+  body: {username: "{{username}}", password: "{{password}}"}
+  auth: {type: bearer, token: "{{access_token}}"}
+  timeout: {connect: 5, read: 30}
+  retry: {attempts: 3, delay: 1, retry_statuses: [502, 503]}
+  follow_redirects: true
+  verify_tls: true
+  proxy: null
+  cookies: {preset: value}  # this request only, not added to the chain jar
 
-scripts:                    # optional; paths relative to project root; missing files/hooks skip
+scripts:                    # missing files/hooks are skipped
   pre_request: scripts/login.py
   post_response: scripts/login.py
   test: scripts/login.py
 
-assertions:                 # evaluated after test(ctx)
+assertions:
   - status: 200
-  - json:
-      path: code
-      equals: 0
-  - json:
-      path: data.id
-      exists: true
-  - header:
-      name: Content-Type
-      contains: application/json
-  - response_time:
-      less_than: 1000
+  - json: {path: code, equals: 0}
+  - json: {path: data.id, exists: true}
+  - header: {name: Content-Type, contains: application/json}
+  - response_time: {less_than: 1000}
 
-extract:                    # after post_response, before test(ctx)
+extract:
   access_token: "$.data.access_token"
 ```
 
-### Request bodies
+### Bodies
 
-Exactly one payload kind is allowed. A bare mapping/list/scalar is shorthand for a JSON body. To
-avoid ambiguity for a JSON object whose top-level keys collide with the tagged field names, write it
-explicitly under `json:`.
+Exactly one payload kind is allowed. A bare mapping, list or scalar is JSON. Use explicit `json:`
+when a JSON object has keys like `form` or `file`, or when sending a JSON list/scalar.
 
 ```yaml
-# Shorthand JSON
-body:
-  username: "{{username}}"
-  tags: [a, b]
-
-# Explicit JSON (also works for lists/scalars and avoids key collisions)
-body:
-  json: {form: "this is JSON, not a form body"}
-  content_type: application/vnd.api+json   # optional override of default application/json
-
-# application/x-www-form-urlencoded
-body:
-  form:
-    field: value
-    repeated: [a, b]
-
-# multipart/form-data (boundary generated automatically)
+body: {json: {form: "json, not form"}, content_type: application/vnd.api+json}
+body: {form: {field: value, repeated: [a, b]}}
 body:
   multipart:
     title: hello
     tags: [x, y]
-    attachment:
-      file: fixtures/sample.txt     # path relative to project root
-      filename: renamed.txt         # optional
-      content_type: text/plain      # optional (guessed from filename otherwise)
-    attachments:                    # list values produce repeated parts
+    attachment: {file: fixtures/sample.txt, filename: renamed.txt, content_type: text/plain}
+    attachments:                    # list values create repeated parts
       - {file: fixtures/a.txt}
       - {file: fixtures/b.txt, filename: b.txt}
-
-# Raw text
-body:
-  raw: "plain text {{variable}}"
-  content_type: text/plain          # default text/plain
-
-# Raw binary upload from a project file
-body:
-  file: fixtures/blob.bin
-  content_type: application/octet-stream
+body: {raw: "plain text {{variable}}", content_type: text/plain}
+body: {file: fixtures/blob.bin, content_type: application/octet-stream}
 ```
 
-- Default `Content-Type` headers are added when absent: JSON `application/json`, form
+- Default `Content-Type` is added when absent: JSON `application/json`, form
   `application/x-www-form-urlencoded`, raw `content_type` or `text/plain`, file `content_type` or
-  guessed from filename or `application/octet-stream`. Multipart removes any user `Content-Type` so
-  HTTPX can generate the boundary.
-- Raw `body` must be a string. Shortcut scalar bodies are JSON-encoded (strings become JSON strings).
-- JSON bodies are serialized with UTF-8 and `ensure_ascii=False`.
-- Multipart and file paths are read at send time from inside the project root only.
+  the guessed type or `application/octet-stream`. Multipart drops any user `Content-Type` so HTTPX
+  can set the boundary.
+- `raw` must be a string. Bare scalar bodies are JSON-encoded (`"x"` stays a JSON string).
+- JSON is UTF-8 with `ensure_ascii=False`. Multipart and file paths are read at send time and must
+  stay inside the project root.
 
-### Authentication
+### Auth
 
 ```yaml
 auth: {type: basic, username: "{{username}}", password: "{{password}}"}
 auth: {type: bearer, token: "{{access_token}}"}
 auth: {type: api_key, key: X-API-Key, value: "{{api_key}}", in: header}  # or in: query
-auth:
-  type: custom
-  headers: {X-Signature: "{{signature}}"}
-  params: {auth_param: value}
+auth: {type: custom, headers: {X-Signature: "{{signature}}"}, params: {auth_param: value}}
 ```
 
-Auth is applied while rendering the runtime request (before `pre_request`), so scripts see and may
-override the resulting headers/parameters. Configured auth values override same-named headers/params.
-Passwords, tokens, API key values, custom auth values and generated `Authorization` headers are
-registered as sensitive for redaction. If both a custom `Authorization` header and an `auth` block
-are configured, the `auth` block wins; use `custom` auth or modify the header in `pre_request` when
-you need full control.
+Auth is applied while building the request, before `pre_request`, and overrides same-named headers
+or params. Credentials and generated `Authorization` headers are sensitive. An `auth` block wins
+over a manually configured `Authorization` header; use `custom` auth or change the header in
+`pre_request` if you need full control.
 
 ### Assertions
 
-Each list item is exactly one of `status`, `json`, `header` or `response_time`. A `json`/`header`
-assertion specifies exactly one operator.
+Each item is exactly one of `status`, `json`, `header` or `response_time`; `json` and `header` take
+exactly one operator.
 
-| Assertion | Semantics |
+| Assertion | Behavior |
 |---|---|
-| `status: 200` | Response status equals the integer (100–599) |
-| `json: {path: ..., equals: value}` | Path exists and JSON value equals `value` (strict bool vs number; numbers compare numerically; dict/list recursively) |
-| `json: {path: ..., not_equals: value}` | Path exists and is not equal |
-| `json: {path: ..., exists: true\|false}` | Key/element presence; `exists: true` passes even when the value is `null` |
-| `json: {path: ..., contains: value}` | String contains a string; list contains an equal element; object contains a key |
-| `json: {path: ..., matches: regex}` | String value matches the Python regex via `re.search` |
-| `json: {path: ..., in: [..]}` | Value equals one of the listed values |
-| `json: {path: ..., gt/gte/lt/lte: n}` | Actual and expected are numbers (not booleans) and compare accordingly |
-| `json: {path: ..., type: string\|number\|boolean\|array\|object\|null}` | JSON type check; booleans are not numbers |
-| `header: {name: X, equals/not_equals: v}` | Case-insensitive header lookup; exact string comparison |
-| `header: {name: X, exists: true\|false}` | Header presence |
-| `header: {name: X, contains: v}` | Header value contains string `v` |
-| `header: {name: X, matches: regex}` | Regex search over the header value |
-| `header: {name: X, in: [..]}` | Header value is in the list |
-| `response_time: {less_than: ms}` / `{greater_than: ms}` / both | Compare last-attempt elapsed time in milliseconds (`less_than` is strict, `greater_than` is strict) |
+| `status: 200` | Exact status (100-599) |
+| `json: {path, equals: v}` | Path exists and equals `v` (bool and number differ; numbers compare numerically; containers recursively) |
+| `json: {path, not_equals: v}` | Path exists and differs |
+| `json: {path, exists: true\|false}` | Presence; `exists: true` passes for `null` |
+| `json: {path, contains: v}` | String contains substring, list contains element, object contains key |
+| `json: {path, matches: regex}` | String matches via `re.search` |
+| `json: {path, in: [...]}` | Value is in list |
+| `json: {path, gt/gte/lt/lte: n}` | Numbers only (not booleans) |
+| `json: {path, type: string\|number\|boolean\|array\|object\|null}` | JSON type check |
+| `header: {name, equals/not_equals: v}` | Case-insensitive lookup, exact compare |
+| `header: {name, exists: true\|false}` | Presence |
+| `header: {name, contains: v}` | Contains substring |
+| `header: {name, matches: regex}` | Regex search |
+| `header: {name, in: [...]}` | Value in list |
+| `response_time: {less_than: ms}` / `{greater_than: ms}` / both | Last attempt in milliseconds, both strict |
 
-- `path` supports dot/bracket JSON paths: `$`, `$.data.id`, `data.items[0].name`,
-  `data.items[-1]`, `$['odd.key']`, `data["key"]`. Empty path or `$` means the whole body.
-- Missing paths fail every operator except `exists: false`; `not_equals` also requires the path to
-  exist. Operators on the wrong JSON type fail.
-- A non-JSON response fails `json` assertions with `Response body is not valid JSON`.
-- Expected values are **static** YAML values and are not variable-interpolated. Use `test(ctx)` for
-  dynamic expectations.
-- Declarative assertions always run after `test(ctx)` and never raise on mismatch; every result is
-  recorded. A request passes only when it has no errors and every assertion passed.
+- Paths: `$`, `$.data.id`, `data.items[0].name`, `data.items[-1]`, `$['odd.key']`,
+  `data["key"]`. Empty or `$` is the whole body.
+- Missing paths fail everything except `exists: false`; `not_equals` needs the path to exist. Wrong
+  JSON types fail. Non-JSON bodies fail `json` assertions with `Response body is not valid JSON`.
+- Expected values are static and not interpolated. Use `test(ctx)` for computed checks.
+- Declarative assertions run after `test(ctx)` and don't raise on mismatch. A task passes only with
+  no errors and all assertions passing.
 
 ### Extraction
 
-`extract` maps a runtime variable name to an expression evaluated against the response after
-`post_response` and before `test(ctx)`:
+`extract` maps a runtime variable name to an expression evaluated after `post_response` and before
+`test(ctx)`:
 
 | Expression | Result |
 |---|---|
 | `status` | HTTP status code |
-| `text` | Response body decoded as text |
-| `json` | Entire parsed JSON body |
-| `header:<name>` | Header value (case-insensitive); missing header fails extraction |
-| `cookie:<name>` | Cookie value from the request's cookie jar; missing cookie fails extraction |
-| `json:<path>` | JSON path value, e.g. `json:$.data.id` |
-| anything else | JSON path value (e.g. `$.data.access_token`, `data.id`, `items[0].id`) |
+| `text` | Body as text |
+| `json` | Whole parsed JSON body |
+| `header:<name>` | Header value (case-insensitive); missing fails |
+| `cookie:<name>` | Cookie from the task's jar; missing fails |
+| `json:<path>` | JSON path, e.g. `json:$.data.id` |
+| anything else | JSON path, e.g. `$.data.access_token`, `data.id`, `items[0].id` |
 
-Extracted values are written to the task's Runtime scope and to its `outputs` for explicit DAG
-mappings. Names that look sensitive (`token`, `password`, `secret`, `api_key`, etc.) are marked
-sensitive, registered for redaction and propagate sensitivity to dependents. A missing path/header/
-cookie or invalid JSON records an extraction error (the task fails) while remaining extract entries
-still run.
+Values go to the task's runtime scope and its outputs for DAG mappings. Sensitive-looking names
+(`token`, `password`, `secret`, `api_key`, ...) are marked sensitive and redacted, and pass that
+marking to dependents. A missing path/header/cookie or bad JSON records an extraction error (task
+fails) while remaining entries still run.
 
-## Validation and errors
+## Validation
 
-- Duplicate YAML keys in any file are errors with line/column information.
-- Unknown fields and wrong types are reported with the file path and full field location.
-- Regexes in `matches` are compiled during schema validation.
-- `apitest validate PATH` checks schemas, all environment files, script path containment and the DAG.
-- Frozen models mean original YAML is never modified; runtime state exists only in per-task managers.
+Duplicate YAML keys report line and column; unknown fields and wrong types report file and field
+path; `matches` regexes compile during validation. `apitest validate PATH` also checks every
+environment file, script path containment and the dependency graph.
