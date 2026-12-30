@@ -150,6 +150,11 @@ def _environment_entries(
         extra_dotenv=extra_dotenv,
         process_env=os.environ,
     )
+    declared_sensitive = {name.strip().lower() for name in config.sensitive_fields if name.strip()}
+    if environment is not None:
+        declared_sensitive.update(
+            name.strip().lower() for name in environment.sensitive_fields if name.strip()
+        )
     entries: dict[str, VariableEntry] = {}
     for item in values:
         entries[item.name] = VariableEntry(
@@ -157,7 +162,7 @@ def _environment_entries(
             value=item.value,
             scope=Scope.ENVIRONMENT,
             origin=item.origin,
-            sensitive=is_sensitive_key(item.name),
+            sensitive=is_sensitive_key(item.name) or item.name.lower() in declared_sensitive,
         )
     dotenv_effective = {**base_dotenv, **extra_dotenv}
     return entries, dotenv_effective
@@ -425,6 +430,7 @@ def _load_tasks(
                     request=request,
                     collection_name=collection.name,
                     collection_variables=dict(collection.variables),
+                    collection_sensitive_fields=list(collection.sensitive_fields),
                     tags=tags,
                     depends_on=dependencies,
                     file=_relative_display(root, request_path),
@@ -566,11 +572,33 @@ def load_project(path: str | Path, *, env_name: str | None = None) -> LoadedProj
 # ---------------------------------------------------------------------------
 
 
-def _validate_script_paths(root: Path, request: RequestConfig) -> None:
-    for hook in ("pre_request", "post_response", "test"):
-        raw = getattr(request.scripts, hook)
-        if raw is not None:
-            resolve_project_path(root, raw)  # rejects escaping paths; missing files are allowed
+def _validate_script_paths(root: Path, request: RequestConfig, loader: object | None = None) -> None:
+    from lyra.scripting.loader import ScriptLoader
+
+    script_loader = loader if isinstance(loader, ScriptLoader) else None
+    own_loader = None
+    if script_loader is None and any(
+        getattr(request.scripts, hook) is not None
+        for hook in ("pre_request", "post_response", "test")
+    ):
+        own_loader = ScriptLoader(root)
+        script_loader = own_loader
+    try:
+        for hook in ("pre_request", "post_response", "test"):
+            ref = getattr(request.scripts, hook)
+            if ref is None:
+                continue
+            resolve_project_path(root, ref.path)  # rejects escaping paths even for optional refs
+            assert script_loader is not None
+            script_loader.get_hook(
+                ref.path,
+                hook,
+                optional=ref.optional,
+                scope="validation",
+            )
+    finally:
+        if own_loader is not None:
+            own_loader.close()
 
 
 def validate_project(path: str | Path, *, env_name: str | None = None) -> ValidationSummary:
@@ -596,8 +624,11 @@ def validate_project(path: str | Path, *, env_name: str | None = None) -> Valida
             _load_environment_config(loaded.root, loaded.config, default)
     elif loaded.environment_name is not None:
         environments.append(loaded.environment_name)
-    for task in loaded.tasks:
-        _validate_script_paths(loaded.root, task.request)
+    from lyra.scripting.loader import ScriptLoader
+
+    with ScriptLoader(loaded.root) as script_loader:
+        for task in loaded.tasks:
+            _validate_script_paths(loaded.root, task.request, script_loader)
     return ValidationSummary(
         name=loaded.name,
         root=loaded.root,

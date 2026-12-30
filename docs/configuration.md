@@ -7,8 +7,9 @@ field, e.g. `project.yaml: settings.unknown: Extra inputs are not permitted`.
 Project, collection and request files require `version: "1"`. Environment files may omit it.
 Every configured path resolves relative to the project root (the directory with `project.yaml`)
 and must stay inside it; absolute paths are fine only when they point inside the root. Missing
-collection/request files are errors, missing script files are skipped at runtime, and missing
-upload files fail the request.
+collection/request files are errors. Missing script files or hook functions are errors by default
+(checked by `lyra validate` and at runtime); mark a script reference `optional: true` to allow it to
+be skipped. Missing upload files fail the request.
 
 ## `project.yaml`
 
@@ -30,12 +31,15 @@ settings:
   follow_redirects: true
   verify_tls: true               # bool or CA bundle path
   proxy: null                    # e.g. "http://proxy.example.test:8080"
+  trust_env: false               # false ignores HTTP(S)_PROXY/NO_PROXY/CA env vars
+  max_upload_bytes: 104857600    # file upload cap (null disables); per-request override
   workers: 4                     # default --workers (>= 1)
   env_file: .env
   secrets_file: secrets.enc
 
 variables:                       # Global scope
   base_url: https://api.example.com
+sensitive_fields: []             # extra field/header/param names to redact and mark sensitive
 
 environments:
   default: development
@@ -61,7 +65,16 @@ collections:
 - A request `retry` replaces the whole retry block. Delay is
   `delay * backoff ** (failed_attempt - 1)`, capped by `max_delay`.
 - `verify_tls: false` skips verification; a string points to a CA bundle that must exist.
-- `proxy` goes to HTTPX for HTTP and HTTPS; normal `NO_PROXY` handling still applies.
+- `proxy` goes to HTTPX for HTTP and HTTPS. `trust_env` defaults to `false`, so ambient
+  `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`/CA environment variables are ignored unless explicitly
+  enabled; set `trust_env: true` at project (`settings.trust_env`) or request level when proxy/CA
+  discovery from the environment is desired.
+- `max_upload_bytes` caps the total size of file and multipart file uploads before they are opened;
+  uploads are streamed from disk rather than read into memory in one piece. Default 100 MiB.
+- `sensitive_fields` declares field/header/parameter/variable/output names to treat as sensitive in
+  addition to built-in credential patterns. Declarations may appear in `project.yaml`,
+  `environments/*.yaml`, collections and requests; declared values are registered with the shared
+  redactor and masked in logs, exceptions and reports.
 
 ### Dotenv and environment layers
 
@@ -105,6 +118,7 @@ secrets:
   db_password:
     source: encrypted
     key: DB_PASSWORD
+sensitive_fields: [session_blob]
 ```
 
 - Selection uses `--env`, else `environments.default`. With neither, no environment loads.
@@ -169,12 +183,18 @@ request:
   follow_redirects: true
   verify_tls: true
   proxy: null
+  trust_env: false          # inherits settings.trust_env unless set
+  max_upload_bytes: 10485760
   cookies: {preset: value}  # this request only, not added to the chain jar
 
-scripts:                    # missing files/hooks are skipped
+scripts:                    # missing files/hooks are errors unless optional: true
   pre_request: scripts/login.py
   post_response: scripts/login.py
   test: scripts/login.py
+  # optional reference form:
+  # post_response: {path: scripts/optional.py, optional: true}
+allow_no_assertions: false  # require at least one assertion or test hook by default
+sensitive_fields: [custom_field]
 
 assertions:
   - status: 200
@@ -212,8 +232,9 @@ body: {file: fixtures/blob.bin, content_type: application/octet-stream}
   the guessed type or `application/octet-stream`. Multipart drops any user `Content-Type` so HTTPX
   can set the boundary.
 - `raw` must be a string. Bare scalar bodies are JSON-encoded (`"x"` stays a JSON string).
-- JSON is UTF-8 with `ensure_ascii=False`. Multipart and file paths are read at send time and must
-  stay inside the project root.
+- JSON is UTF-8 with `ensure_ascii=False`. Multipart and file paths are opened at send time and
+  must stay inside the project root. Files are streamed from disk in chunks and total upload size
+  is checked against `max_upload_bytes`; files are re-opened for each retry attempt.
 
 ### Auth
 
@@ -252,13 +273,17 @@ exactly one operator.
 | `header: {name, in: [...]}` | Value in list |
 | `response_time: {less_than: ms}` / `{greater_than: ms}` / both | Last attempt in milliseconds, both strict |
 
+- `response_time` measures the final HTTP attempt only. Task reports separately record end-to-end
+  `duration_ms`, retry-inclusive `request_duration_ms`, and final-attempt `response_time_ms`.
 - Paths: `$`, `$.data.id`, `data.items[0].name`, `data.items[-1]`, `$['odd.key']`,
   `data["key"]`. Empty or `$` is the whole body.
 - Missing paths fail everything except `exists: false`; `not_equals` needs the path to exist. Wrong
   JSON types fail. Non-JSON bodies fail `json` assertions with `Response body is not valid JSON`.
 - Expected values are static and not interpolated. Use `test(ctx)` for computed checks.
 - Declarative assertions run after `test(ctx)` and don't raise on mismatch. A task passes only with
-  no errors and all assertions passing.
+  no errors and all assertions passing. A request with no declarative assertions and no `test` hook
+  fails with a `NoAssertionsError` (`assertion`, phase `assertions`) rather than passing by default;
+  set `allow_no_assertions: true` on the request to opt out explicitly.
 
 ### Extraction
 
@@ -285,4 +310,5 @@ fails) while remaining entries still run.
 
 Duplicate YAML keys report line and column; unknown fields and wrong types report file and field
 path; `matches` regexes compile during validation. `lyra validate PATH` also checks every
-environment file, script path containment and the dependency graph.
+environment file, that every referenced script path stays inside the project and loads, that the
+named hook exists/callable (unless the reference is `optional: true`), and the dependency graph.

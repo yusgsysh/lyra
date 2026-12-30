@@ -5,14 +5,14 @@ from __future__ import annotations
 import copy
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from http.cookiejar import Cookie
 from pathlib import Path
 from typing import Any
 
 from lyra.config import RequestConfig
-from lyra.core.assertions import evaluate_assertions, extract_value
+from lyra.core.assertions import AssertionResult, evaluate_assertions, extract_value
 from lyra.core.collection import TaskSpec
 from lyra.core.exceptions import (
     LyraError,
@@ -33,7 +33,7 @@ from lyra.scripting.context import build_script_context
 from lyra.scripting.loader import ScriptLoader
 from lyra.utils.logging import ContextLogger, configure_logging
 from lyra.utils.paths import resolve_project_path
-from lyra.utils.redaction import Redactor, is_sensitive_key
+from lyra.utils.redaction import Redactor
 from lyra.variables.manager import Scope, VariableEntry, VariableManager
 
 
@@ -71,9 +71,17 @@ def build_run_setup(
     """
 
     redact = redactor or Redactor()
+    declared_sensitive: list[str] = list(loaded.config.sensitive_fields)
+    if loaded.environment is not None:
+        declared_sensitive.extend(loaded.environment.sensitive_fields)
+    for task in loaded.tasks:
+        declared_sensitive.extend(task.request.sensitive_fields)
+        declared_sensitive.extend(task.collection_sensitive_fields)
+    for name in declared_sensitive:
+        redact.add_sensitive_key(name)
     cli_var_values = dict(cli_vars or {})
     for name, value in cli_var_values.items():
-        if is_sensitive_key(name):
+        if redact.is_sensitive_key(name):
             redact.add_sensitive(value)
     cli_secret_values = dict(cli_secrets or {})
     run_logger = logger or configure_logging(redact, verbose=verbose)
@@ -129,10 +137,10 @@ def _register_sensitive_request_values(request: Request, redactor: Redactor) -> 
     """
 
     for name, value in request.headers.items():
-        if is_sensitive_key(name):
+        if redactor.is_sensitive_key(name):
             redactor.add_sensitive(value)
     for name, value in request.params.items():
-        if not is_sensitive_key(name):
+        if not redactor.is_sensitive_key(name):
             continue
         if isinstance(value, list):
             for item in value:
@@ -140,7 +148,7 @@ def _register_sensitive_request_values(request: Request, redactor: Redactor) -> 
         else:
             redactor.add_sensitive(value)
     for name, value in request.cookies.items():
-        if is_sensitive_key(name):
+        if redactor.is_sensitive_key(name):
             redactor.add_sensitive(value)
 
 
@@ -163,7 +171,7 @@ class RequestExecutor:
                 value,
                 scope=Scope.GLOBAL,
                 origin="global",
-                sensitive=is_sensitive_key(name),
+                sensitive=self.setup.redactor.is_sensitive_key(name),
             )
         for name, entry in self.setup.loaded.environment_entries.items():
             manager.set_entry(entry)
@@ -181,7 +189,7 @@ class RequestExecutor:
                 value,
                 scope=Scope.COLLECTION,
                 origin=f"collection:{task.collection_name}" if task.collection_name else "collection",
-                sensitive=is_sensitive_key(name),
+                sensitive=self.setup.redactor.is_sensitive_key(name),
             )
         for entry in runtime_entries.values():
             manager.set_entry(entry)
@@ -191,7 +199,7 @@ class RequestExecutor:
                 value,
                 scope=Scope.REQUEST,
                 origin="request",
-                sensitive=is_sensitive_key(name),
+                sensitive=self.setup.redactor.is_sensitive_key(name),
             )
         return manager
 
@@ -208,18 +216,77 @@ class RequestExecutor:
             except LyraError as exc:
                 raise ConfigError(f"Invalid TLS CA bundle path: {exc.message}") from exc
         proxy = spec.proxy if spec.proxy is not None else settings.proxy
+        trust_env = spec.trust_env if spec.trust_env is not None else settings.trust_env
+        max_upload_bytes = (
+            spec.max_upload_bytes
+            if spec.max_upload_bytes is not None
+            else settings.max_upload_bytes
+        )
         return HTTPClientConfig(
             timeout=Timeout.from_config(timeout_value),
             retry=RetryPolicy.from_config(retry_value),
             follow_redirects=follow,
             verify=verify,
             proxy=proxy or None,
+            trust_env=trust_env,
+            max_upload_bytes=max_upload_bytes,
         )
 
-    def _finish(self, result: TaskResult, manager: VariableManager, started_mono: float) -> TaskResult:
+    def _finish(
+        self,
+        result: TaskResult,
+        manager: VariableManager,
+        started_mono: float,
+        *,
+        allow_no_assertions: bool = False,
+    ) -> TaskResult:
+        redactor = self.setup.redactor
+        if result.errors:
+            result.errors = [
+                replace(
+                    error,
+                    message=redactor.redact_text(error.message),
+                    traceback=(
+                        redactor.redact_text(error.traceback)
+                        if error.traceback
+                        else None
+                    ),
+                )
+                for error in result.errors
+            ]
+        if result.assertions:
+            result.assertions = [
+                AssertionResult(
+                    kind=item.kind,
+                    target=redactor.redact_text(item.target),
+                    passed=item.passed,
+                    message=redactor.redact_text(item.message),
+                    expected=item.expected,
+                    actual=item.actual,
+                )
+                for item in result.assertions
+            ]
         result.runtime = manager.runtime_export()
         result.duration_ms = max((time.monotonic() - started_mono) * 1000.0, 0.0)
         failed_assertions = any(not item.passed for item in result.assertions)
+        if (
+            not result.errors
+            and not failed_assertions
+            and not result.assertions
+            and not allow_no_assertions
+        ):
+            result.errors.append(
+                ErrorInfo(
+                    type="NoAssertionsError",
+                    category=ErrorCategory.ASSERTION.value,
+                    message=(
+                        "No assertions were evaluated; add at least one assertion, "
+                        "a test hook, or set allow_no_assertions: true"
+                    ),
+                    phase="assertions",
+                    code="NO_ASSERTIONS",
+                )
+            )
         if result.errors or failed_assertions:
             result.status = TaskStatus.FAILED
         else:
@@ -265,20 +332,36 @@ class RequestExecutor:
             result.errors.append(
                 _error_from_exception(exc, phase="resolve", category=ErrorCategory.VARIABLE)
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         except LyraError as exc:
             result.errors.append(
                 _error_from_exception(exc, phase="resolve", category=ErrorCategory.CONFIG)
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         except Exception as exc:  # pragma: no cover - defensive
             result.errors.append(
                 _error_from_exception(
                     exc, phase="resolve", category=ErrorCategory.INTERNAL, include_traceback=True
                 )
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
 
+        _register_sensitive_request_values(request, redactor)
         logger = ContextLogger(setup.logger, redactor, prefix=task.task_id)
         ctx = build_script_context(
             request=request,
@@ -290,12 +373,23 @@ class RequestExecutor:
         scripts = task.request.scripts
 
         # 2. pre_request hook.
-        pre = invoke_hook(setup.loader, scripts.pre_request, "pre_request", ctx)
+        pre = invoke_hook(
+            setup.loader,
+            scripts.pre_request,
+            "pre_request",
+            ctx,
+            scope=task.task_id,
+        )
         if pre.error is not None:
             result.errors.append(pre.error)
             result.method = request.method
             result.url = request.url
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         _register_sensitive_request_values(request, redactor)
 
         # 3. Build and send HTTP request (retries happen inside HTTPClient).
@@ -305,7 +399,12 @@ class RequestExecutor:
             result.errors.append(
                 _error_from_exception(exc, phase="settings", category=ErrorCategory.CONFIG)
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
 
         result.method = request.method
         try:
@@ -335,35 +434,66 @@ class RequestExecutor:
                     attempts=exc.attempts,
                 )
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         except RequestBuildError as exc:
             result.errors.append(
                 _error_from_exception(exc, phase="request", category=ErrorCategory.HTTP)
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         except LyraError as exc:
             result.errors.append(
                 _error_from_exception(exc, phase="http", category=ErrorCategory.CONFIG)
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
         except Exception as exc:  # defensive: never let one task crash the scheduler
             result.errors.append(
                 _error_from_exception(
                     exc, phase="http", category=ErrorCategory.INTERNAL, include_traceback=True
                 )
             )
-            return self._finish(result, manager, started_mono)
+            return self._finish(
+                result,
+                manager,
+                started_mono,
+                allow_no_assertions=task.request.allow_no_assertions,
+            )
 
         response = http_result.response
         result.response_status = response.status
         result.request_duration_ms = http_result.duration_ms
+        result.response_time_ms = (
+            http_result.response_time_ms
+            if http_result.response_time_ms is not None
+            else response.elapsed_ms
+        )
         result.attempts = http_result.attempts
         result.method = request.method
         result.url = response.url or request.url
         ctx._bind_response(response)
 
         # 4. post_response hook (errors are recorded; lifecycle continues).
-        post = invoke_hook(setup.loader, scripts.post_response, "post_response", ctx)
+        post = invoke_hook(
+            setup.loader,
+            scripts.post_response,
+            "post_response",
+            ctx,
+            scope=task.task_id,
+        )
         if post.error is not None:
             result.errors.append(post.error)
 
@@ -383,7 +513,7 @@ class RequestExecutor:
                     )
                 )
                 continue
-            sensitive = is_sensitive_key(name)
+            sensitive = redactor.is_sensitive_key(name)
             manager.set(
                 name,
                 value,
@@ -398,7 +528,13 @@ class RequestExecutor:
                 redactor.add_sensitive(value)
 
         # 6. test hook (Python asserts become assertion results).
-        test_outcome = invoke_hook(setup.loader, scripts.test, "test", ctx)
+        test_outcome = invoke_hook(
+            setup.loader,
+            scripts.test,
+            "test",
+            ctx,
+            scope=task.task_id,
+        )
         if test_outcome.assertion is not None:
             result.assertions.append(test_outcome.assertion)
         if test_outcome.error is not None:
@@ -408,7 +544,12 @@ class RequestExecutor:
         result.assertions.extend(evaluate_assertions(task.request.assertions, response))
 
         # 8. Final result.
-        return self._finish(result, manager, started_mono)
+        return self._finish(
+            result,
+            manager,
+            started_mono,
+            allow_no_assertions=task.request.allow_no_assertions,
+        )
 
 
 __all__ = ["RequestExecutor", "RunSetup", "build_run_setup"]

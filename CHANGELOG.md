@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Requests now fail with `NoAssertionsError` when no declarative assertion or `test` hook ran;
+  `allow_no_assertions: true` opts out explicitly.
+- Missing script files or hook functions are errors by default and checked by `validate`;
+  `{path: ..., optional: true}` opts out for optional references.
+- `--timeout` is documented and surfaced as a soft deadline; synchronous Python hooks are not
+  interrupted.
+- Hook modules are loaded in per-task scopes so module-level globals are not shared across
+  concurrent tasks; `ctx.data` remains the recommended per-request store.
+- HTTP retries rebuild each request (and reopen file uploads) per attempt.
+- File uploads are streamed and capped by `max_upload_bytes` (default 100 MiB).
+- `trust_env` is an explicit switch (default `false`) for ambient proxy/CA environment variables.
+- `sensitive_fields` declarations and `ctx.mark_sensitive(value)` extend redaction to unknown
+  secrets in script logs and exceptions.
+- Reports include end-to-end `duration_ms`, retry-inclusive `request_duration_ms` and final-attempt
+  `response_time_ms`; `response_time` assertions remain final-attempt.
+- Topological ordering uses a min-heap keyed by configuration position.
+- CI builds the wheel and verifies it in a clean virtual environment.
+
 ## [0.1.0] - 2026-12-30
 
 ### Added

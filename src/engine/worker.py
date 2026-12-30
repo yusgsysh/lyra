@@ -13,7 +13,6 @@ from lyra.core.result import ErrorCategory, ErrorInfo, TaskResult, TaskStatus
 from lyra.engine.executor import RequestExecutor, RunSetup
 from lyra.engine.lifecycle import format_exception_brief
 from lyra.http.cookies import merge_cookie_lists
-from lyra.utils.redaction import is_sensitive_key
 from lyra.variables.manager import Scope, VariableEntry
 
 
@@ -44,7 +43,7 @@ class TaskWorker:
                 value=copy.deepcopy(value),
                 scope=Scope.RUNTIME,
                 origin="cli",
-                sensitive=is_sensitive_key(name),
+                sensitive=redactor.is_sensitive_key(name),
             )
         cookie_sources: list[list[Cookie]] = []
         for dep in task.depends_on:
@@ -82,7 +81,7 @@ class TaskWorker:
                     value = copy.deepcopy(dep_result.outputs[source_name])
                     sensitive = (
                         source_name in dep_result.sensitive_outputs
-                        or is_sensitive_key(child_name)
+                        or redactor.is_sensitive_key(child_name)
                     )
                     runtime[child_name] = VariableEntry(
                         name=child_name,
@@ -101,7 +100,7 @@ class TaskWorker:
                 value = copy.deepcopy(output_value)
                 sensitive = (
                     output_name in dep_result.sensitive_outputs
-                    or is_sensitive_key(qualified_name)
+                    or redactor.is_sensitive_key(qualified_name)
                 )
                 runtime[qualified_name] = VariableEntry(
                     name=qualified_name,
@@ -198,3 +197,5 @@ class TaskWorker:
                     )
                 ],
             )
+        finally:
+            self.setup.loader.release_scope(task.task_id)

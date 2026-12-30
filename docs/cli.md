@@ -45,8 +45,8 @@ lyra validate PATH [--env, -e ENV]
 - every environment file declared in `environments.files` or found in `environments.directory`,
   including environment-specific `.env` files;
 - the selected environment exists and is valid;
-- script paths stay inside the project root (missing scripts are allowed; they're skipped at
-  runtime);
+- script references stay inside the project root, resolve to existing files and define the named
+  hook as callable; only references marked `optional: true` may be skipped;
 - the full dependency graph: unknown, duplicate and circular references.
 
 It prints a summary and exits `0` on success, or prints the first error and exits `1`.
@@ -89,7 +89,7 @@ directory (it reads `.env` there and uses request variables plus `--var`/`--secr
 | `--secret NAME=VALUE` | none | Override declared secrets or inject an undeclared one (non-empty); repeatable |
 | `--report terminal\|json\|junit\|html` | `terminal` | Report format; terminal summary always prints |
 | `-o, --output PATH` | format default | Report file for `json`/`junit`/`html`; not allowed with `terminal` |
-| `--timeout SECONDS` | none | Whole-run time limit (`> 0`); pending tasks are cancelled and running HTTP calls are capped |
+| `--timeout SECONDS` | none | Soft whole-run deadline (`> 0`); pending tasks are cancelled and running HTTP calls are capped, but synchronous Python hooks are not interrupted |
 | `--fail-fast` | off | Cancel pending tasks after the first failure; running tasks finish |
 | `-v, --verbose` | off | Enable debug logs |
 
@@ -160,8 +160,10 @@ uv run lyra run ./api-project --timeout 120 --fail-fast
 - JSON fields: `schema_version`, `framework`, `project`, `environment`, `mode`, `tags_filter`,
   `exclude_tags_filter`, `workers`, `started_at`, `duration_ms`, `status`, `timed_out`,
   `fail_fast_triggered`, `summary`
-  and `tasks` (status, timings, redacted URL, attempts, response status, assertions, errors, skip
-  reason).
+  and `tasks` (status, end-to-end `duration_ms`, retry-inclusive `request_duration_ms`,
+  final-attempt `response_time_ms`, redacted URL, attempts, response status, assertions, errors,
+  skip reason). A request with no assertions and no `test` hook fails with `NoAssertionsError`
+  unless it sets `allow_no_assertions: true`.
 - JUnit uses `<testsuites>` / `<testsuite>` with tests, failures, errors, skipped, time and
   properties. Failed assertions become `<failure>`; script, HTTP, extraction and dependency errors
   become `<error>`; skipped and cancelled tasks become `<skipped>`.

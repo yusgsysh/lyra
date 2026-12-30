@@ -273,3 +273,46 @@ def test_modes_and_tags_are_pure_filters_with_dependency_closure() -> None:
 def test_environment_inject_env_mapping_form() -> None:
     cfg = EnvironmentConfig.model_validate({"name": "x", "inject_env": {"local": "REMOTE"}})
     assert cfg.inject_env == {"local": "REMOTE"}
+
+
+def test_script_refs_optional_assertions_and_sensitive_fields_schema() -> None:
+    cfg = RequestConfig.model_validate(
+        _request(
+            scripts={
+                "pre_request": "scripts/a.py",
+                "post_response": {"path": "scripts/b.py", "optional": True},
+                "test": {"file": "scripts/c.py", "optional": True},
+            },
+            allow_no_assertions=True,
+            sensitive_fields=["CustomField", "CustomField", " other "],
+            request={
+                "method": "GET",
+                "url": "http://example.test/x",
+                "trust_env": True,
+                "max_upload_bytes": 2048,
+            },
+        )
+    )
+    assert cfg.scripts.pre_request is not None
+    assert cfg.scripts.pre_request.path == "scripts/a.py"
+    assert cfg.scripts.pre_request.optional is False
+    assert cfg.scripts.post_response.path == "scripts/b.py"
+    assert cfg.scripts.post_response.optional is True
+    assert cfg.scripts.test.path == "scripts/c.py"
+    assert cfg.allow_no_assertions is True
+    assert cfg.sensitive_fields == ["CustomField", "other"]
+    assert cfg.request.trust_env is True
+    assert cfg.request.max_upload_bytes == 2048
+
+    default_cfg = RequestConfig.model_validate(_request())
+    assert default_cfg.allow_no_assertions is False
+    assert default_cfg.scripts.pre_request is None
+    settings = Settings.model_validate({})
+    assert settings.trust_env is False
+    assert settings.max_upload_bytes == 100 * 1024 * 1024
+    with pytest.raises(Exception):
+        RequestConfig.model_validate(_request(sensitive_fields=[""]))
+    with pytest.raises(Exception):
+        Settings.model_validate({"max_upload_bytes": 0})
+    with pytest.raises(Exception):
+        Settings.model_validate({"max_upload_bytes": True})

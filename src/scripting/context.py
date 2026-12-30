@@ -33,6 +33,7 @@ def build_script_context(
         env=EnvironmentAccessor(variables, secrets),
         logger=logger,
         data=data,
+        redactor=variables.redactor,
     )
 
 

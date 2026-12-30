@@ -46,6 +46,21 @@ def test_sensitive_key_detection() -> None:
         assert not is_sensitive_key(key), key
 
 
+def test_declared_sensitive_keys_extend_redaction() -> None:
+    redactor = Redactor()
+    redactor.add_sensitive_key("X-Custom-Blob")
+    redactor.add_sensitive_key("custom_field")
+    assert redactor.is_sensitive_key("x-custom-blob")
+    assert redactor.is_sensitive_key("Custom_Field")
+    assert not is_sensitive_key("custom_field")
+    redacted = redactor.redact_value(
+        {"Custom_Field": "secret-value", "headers": {"X-Custom-Blob": "other"}}
+    )
+    assert redacted == {"Custom_Field": MASK, "headers": {"X-Custom-Blob": MASK}}
+    url = redactor.redact_url("https://example.test/x?custom_field=abc")
+    assert "custom_field=***" in url
+
+
 def test_url_redaction() -> None:
     redactor = Redactor()
     redactor.add_sensitive("hunter2")

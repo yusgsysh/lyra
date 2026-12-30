@@ -44,7 +44,15 @@ class JUnitReporter(Reporter):
         ]
         if task.response_status is not None:
             lines.append(f"Response status: {task.response_status}")
-        lines.append(f"Duration: {task.duration_ms:.1f} ms")
+        lines.append(f"Duration: {task.duration_ms:.1f} ms (end-to-end)")
+        if data["request_duration_ms"] is not None:
+            lines.append(
+                f"Request duration: {data['request_duration_ms']:.1f} ms (including retries)"
+            )
+        if data["response_time_ms"] is not None:
+            lines.append(
+                f"Response time: {data['response_time_ms']:.1f} ms (final attempt)"
+            )
         if data["skip_reason"]:
             lines.append(f"Reason: {data['skip_reason']}")
         if errors:

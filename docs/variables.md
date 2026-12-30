@@ -108,14 +108,18 @@ A variable is sensitive when it is:
 - named like a credential (`authorization`, `cookie`, `password`, `passwd`, `pwd`, `secret`,
   `token`, `api_key`, `access_key`, `private_key`, `client_secret`, `credential`, `x-api-key`,
   `session_id`; names like `token_count`, `max_tokens` and `token_type` are excluded);
+- declared in `sensitive_fields` in `project.yaml`, an environment, a collection or a request
+  (case-insensitive field/header/parameter/variable/output names);
 - written with `ctx.vars.set` under such a name;
 - extracted under such a name;
 - resolved from a value that references a sensitive variable.
 
 Sensitive values are registered with the run redactor when resolved. Redaction applies to logs
-(including formatted arguments) and to terminal, JSON, JUnit and HTML reports, matching registered text
-and masking credential-like keys, headers, query params and assertion targets. Even values embedded
-in a larger string, such as `Bearer <token>`, are registered.
+(including formatted arguments and exception text) and to terminal, JSON, JUnit and HTML reports,
+matching registered text and masking credential-like or declared keys, headers, query params and
+assertion targets. Even values embedded in a larger string, such as `Bearer <token>`, are registered.
+For unknown values loaded by a custom hook, call `ctx.mark_sensitive(value)`; otherwise values the
+framework never sees as a resolved field cannot be recognized automatically.
 
 Secret CLI commands never print values, `secrets.enc` contains no plaintext, and extracted values
 don't appear in reports.

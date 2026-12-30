@@ -506,8 +506,18 @@ def test_output_reference_selects_exact_producer_when_names_collide(
 ) -> None:
     root = http_project(
         [
-            make_request("p1", url="{{base_url}}/echo?p1=one", extract={"token": "$.args.p1"}),
-            make_request("p2", url="{{base_url}}/echo?p2=two", extract={"token": "$.args.p2"}),
+            make_request(
+                "p1",
+                url="{{base_url}}/echo?p1=one",
+                assertions=[{"status": 200}],
+                extract={"token": "$.args.p1"},
+            ),
+            make_request(
+                "p2",
+                url="{{base_url}}/echo?p2=two",
+                assertions=[{"status": 200}],
+                extract={"token": "$.args.p2"},
+            ),
             make_request(
                 "client",
                 url="{{base_url}}/echo?t={{tasks.p2.token}}",
@@ -528,7 +538,12 @@ def test_output_reference_respects_explicit_dependency_and_legacy_output_mapping
 ) -> None:
     root = http_project(
         [
-            make_request("p1", url="{{base_url}}/echo?a=one", extract={"a": "$.args.a"}),
+            make_request(
+                "p1",
+                url="{{base_url}}/echo?a=one",
+                assertions=[{"status": 200}],
+                extract={"a": "$.args.a"},
+            ),
             make_request(
                 "client",
                 url="{{base_url}}/echo?t={{tasks.p1.a}}",

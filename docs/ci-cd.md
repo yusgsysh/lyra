@@ -11,7 +11,8 @@ Ready-to-copy pipelines are in [`examples/ci/`](../examples/ci/):
 - [`Jenkinsfile`](../examples/ci/Jenkinsfile)
 
 This repository's own offline CI is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
-`uv sync --frozen`, `uv run pytest`, and `validate`/`list` on `./example`.
+`uv sync --frozen`, `uv run pytest`, `uv build`, validation/import checks of the built wheel in a
+fresh virtual environment, and `validate`/`list` on `./example`.
 
 ## Pipeline steps
 
@@ -63,8 +64,13 @@ secrets:
 
 Resolved secrets, auth credentials, cookie values, `Authorization` headers and sensitive keys are
 masked in logs and reports. URLs and tracebacks are sanitized too. The framework doesn't print
-request or response bodies. Your own hooks are responsible for not logging response data the
-redactor doesn't know about.
+request or response bodies. Declare additional field names with `sensitive_fields` (project,
+environment, collection or request), or call `ctx.mark_sensitive(value)` for values a hook loads
+itself; other response data logged by custom hooks is not recognized automatically.
+
+By default `trust_env` is `false`, so CI ambient `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`/CA variables
+do not change traffic paths; opt in explicitly with `settings.trust_env: true` or request-level
+`trust_env` if your pipeline relies on an environment proxy.
 
 ## Timeouts
 
@@ -73,9 +79,11 @@ uv run lyra run ./api-project --env staging --workers 10 --timeout 600 \
   --report junit --output reports/junit.xml
 ```
 
-At the deadline, pending tasks become `CANCELLED`, in-flight HTTP timeouts are capped to the
-remaining budget, and the exit code is `1`. `--fail-fast` cancels pending tasks after the first
-failure instead.
+`--timeout` is a soft deadline: at expiry pending tasks become `CANCELLED`, in-flight HTTP
+timeouts are capped to the remaining budget and further retries are skipped, and the exit code is
+`1`. Synchronous Python hooks cannot be interrupted mid-function, so pair `--timeout` with a CI job
+or container timeout (process isolation) when a hard wall-clock upper bound is required.
+`--fail-fast` cancels pending tasks after the first failure instead.
 
 ## GitHub Actions
 
@@ -158,6 +166,8 @@ second credential to `LYRA_SECRETS_PASSPHRASE` and provide `secrets.enc` to the 
   extraction or dependency error. A task with both counts under errors, and failed assertion details
   stay in the error text.
 - `SKIPPED` and `CANCELLED` become `<skipped>`.
+- Failure details include end-to-end duration, retry-inclusive request duration and final-attempt
+  response time.
 - Properties include `lyra.version`, `environment`, `mode`, `tags`, `exclude_tags`, `workers`,
   `timed_out` and `fail_fast`.
 - All text is redacted before XML escaping.

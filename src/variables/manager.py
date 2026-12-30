@@ -76,6 +76,7 @@ class VariableManager:
         if not isinstance(name, str) or not name:
             raise VariableError("Variable name must be a non-empty string")
         target = self._coerce_scope(scope)
+        sensitive = sensitive or self.redactor.is_sensitive_key(name)
         self._layers[target][name] = VariableEntry(
             name=name,
             value=copy.deepcopy(value),
@@ -87,16 +88,21 @@ class VariableManager:
             self.redactor.add_sensitive(value)
 
     def set_entry(self, entry: VariableEntry) -> None:
-        """Insert a pre-built entry, preserving origin and sensitivity."""
+        """Insert a pre-built entry, preserving origin and sensitivity.
 
+        Declared or heuristic sensitive field names force sensitivity even when
+        the source entry was not marked, and register the value for redaction.
+        """
+
+        sensitive = entry.sensitive or self.redactor.is_sensitive_key(entry.name)
         self._layers[entry.scope][entry.name] = VariableEntry(
             name=entry.name,
             value=copy.deepcopy(entry.value),
             scope=entry.scope,
             origin=entry.origin,
-            sensitive=entry.sensitive,
+            sensitive=sensitive,
         )
-        if entry.sensitive:
+        if sensitive:
             self.redactor.add_sensitive(entry.value)
 
     def delete(self, name: str, *, scope: Scope | str | None = None) -> bool:

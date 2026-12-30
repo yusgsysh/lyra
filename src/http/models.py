@@ -52,6 +52,8 @@ class HTTPClientConfig:
     follow_redirects: bool = True
     verify: bool | str = True
     proxy: str | None = None
+    trust_env: bool = False
+    max_upload_bytes: int | None = 100 * 1024 * 1024
     user_agent: str = "lyra/0.1.0"
 
 
@@ -60,3 +62,4 @@ class HTTPResult:
     response: Response
     attempts: int
     duration_ms: float
+    response_time_ms: float | None = None

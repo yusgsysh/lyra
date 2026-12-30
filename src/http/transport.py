@@ -20,7 +20,7 @@ def build_client(config: HTTPClientConfig, cookies: list[Cookie] | None = None) 
         proxy=config.proxy,
         cookies=cookies_from_list(cookies or []),
         headers={"User-Agent": config.user_agent},
-        trust_env=True,
+        trust_env=config.trust_env,
     )
 
 

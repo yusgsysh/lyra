@@ -39,6 +39,7 @@ class TaskSpec:
     request: RequestConfig
     collection_name: str
     collection_variables: dict[str, Any] = field(default_factory=dict)
+    collection_sensitive_fields: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     depends_on: list[DependencySpec] = field(default_factory=list)
     file: str = ""

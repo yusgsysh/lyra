@@ -18,11 +18,15 @@ def post_response(ctx): ...
 def test(ctx): ...
 ```
 
-- Missing script file: skipped, not an error.
-- Missing hook function: skipped.
-- A hook attribute that exists but isn't callable is a script error.
-- The same file used for several hooks is imported once per run.
+- Missing script file or missing hook function is an error by default (`ScriptLoadError`) and is
+  caught by `lyra validate` as well as at runtime. Mark the reference optional to permit skipping:
+  `{path: scripts/optional.py, optional: true}`.
+- A hook attribute that exists but isn't callable is always a script error.
+- The same file used for several hooks is loaded once per task, so hooks for one request share that
+  task's module namespace while concurrent tasks get separate module instances.
 - Script paths resolve from the project root and can't point outside it.
+- Imported helper modules are ordinary Python modules; avoid mutable module-level globals there (or
+  guard them) and keep per-request state in `ctx.data`.
 
 ## Lifecycle
 
@@ -54,7 +58,8 @@ What happens on failures:
 | `test` raises something else | Script error; assertions still run |
 | Import, syntax or top-level error | `ScriptLoadError` at the hook that loaded it |
 | Declarative assertion mismatch | Failed assertion; other assertions still run |
-| Missing script or hook | Skipped |
+| Missing script or hook | `ScriptLoadError`; skipped only with `optional: true` |
+| No assertions and no `test` hook | `NoAssertionsError` unless `allow_no_assertions: true` |
 
 Script errors never turn into HTTP failures and never trigger retries. Tracebacks in logs and
 reports include file, line, function and exception message, but not source lines, and pass through
@@ -76,8 +81,9 @@ installed in the environment can be imported too. When a run closes, the loader 
 `sys.path` entry and modules loaded from the project root so sequential runs don't share a
 `scripts` package.
 
-Modules run top-level code once per run and are cached. Module globals are shared by concurrent
-tasks in that run. Keep per-request state in `ctx.data`, `ctx.vars` or `ctx.request`.
+Hook modules run top-level code once per task and are cached for that task scope. Module globals
+are not shared by concurrent tasks, though imported helper modules still follow normal Python
+import caching; keep per-request state in `ctx.data`, `ctx.vars` or `ctx.request`.
 
 ## `ctx`
 
@@ -91,6 +97,7 @@ tasks in that run. Keep per-request state in `ctx.data`, `ctx.vars` or `ctx.requ
 | `ctx.logger` | Logger prefixed with task ID and redacted |
 | `ctx.config` | Per-task deep copy of the frozen `RequestConfig` |
 | `ctx.data` | Plain dict shared by this request's hooks |
+| `ctx.mark_sensitive(value)` | Register an arbitrary value (and container leaves) with the redactor |
 
 ### `ctx.request`
 
@@ -177,7 +184,9 @@ containers are per-task copies.
 
 `ctx.logger.debug/info/warning/error(message, *args)` writes through the `lyra` logger with a
 `[task_id]` prefix. Output is redacted before emission; log level is `INFO`, or `DEBUG` with
-`--verbose`. Don't log secrets on purpose.
+`--verbose`. Resolved secrets, auth values and declared `sensitive_fields` are registered
+automatically. For an unknown value loaded by a script, call `ctx.mark_sensitive(value)` before
+logging it; avoid logging secrets otherwise.
 
 `ctx.crypto` exposes the helpers in [crypto.md](crypto.md):
 

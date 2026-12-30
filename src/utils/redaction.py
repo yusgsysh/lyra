@@ -41,6 +41,24 @@ class Redactor:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._secrets: set[str] = set()
+        self._sensitive_keys: set[str] = set()
+
+    def add_sensitive_key(self, key: str) -> None:
+        """Declare a field/header/parameter name as sensitive."""
+
+        if isinstance(key, str) and key.strip():
+            with self._lock:
+                self._sensitive_keys.add(key.strip().lower())
+
+    def is_sensitive_key(self, key: object) -> bool:
+        """Return True for built-in credential patterns or declared fields."""
+
+        if not isinstance(key, str):
+            return False
+        if is_sensitive_key(key):
+            return True
+        with self._lock:
+            return key.strip().lower() in self._sensitive_keys
 
     def add_sensitive(self, value: Any) -> None:
         """Register a value (or the leaves of a container) for masking."""
@@ -89,7 +107,7 @@ class Redactor:
     def redact_value(self, value: Any, *, key: str | None = None) -> Any:
         """Recursively redact structured data for reporting."""
 
-        if key is not None and is_sensitive_key(key):
+        if key is not None and self.is_sensitive_key(key):
             if value is None:
                 return None
             return MASK
@@ -122,7 +140,7 @@ class Redactor:
         if query:
             pairs = parse_qsl(query, keep_blank_values=True)
             redacted_pairs = [
-                (k, MASK if is_sensitive_key(k) else self.redact_text(v)) for k, v in pairs
+                (k, MASK if self.is_sensitive_key(k) else self.redact_text(v)) for k, v in pairs
             ]
             query = urlencode(redacted_pairs, doseq=True, safe="*")
         rebuilt = urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
@@ -131,6 +149,6 @@ class Redactor:
     def redact_target(self, target: str, value: Any) -> Any:
         """Redact an assertion actual value based on both key and JSON path."""
 
-        if is_sensitive_key(target):
+        if self.is_sensitive_key(target):
             return MASK
         return self.redact_value(value)

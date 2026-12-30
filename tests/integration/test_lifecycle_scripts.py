@@ -241,16 +241,52 @@ def test(ctx):
     assert api_server.state["flaky"]["test-fail-no-retry"] == 1
 
 
-def test_missing_scripts_and_missing_hooks_are_skipped(http_project, run_project, make_request) -> None:
+def test_missing_scripts_and_missing_hooks_error_by_default(http_project, run_project, make_request) -> None:
     request = make_request(
         "missing",
-        scripts={"pre_request": "scripts/not_there.py", "post_response": "scripts/empty.py", "test": "scripts/empty.py"},
+        scripts={"pre_request": "scripts/not_there.py", "post_response": "scripts/empty.py"},
         assertions=[{"status": 200}],
     )
     root = http_project([request], extra_files={"scripts/__init__.py": "", "scripts/empty.py": "VALUE = 1\n"})
     result, _r, _s = run_project(root)
     task = result.tasks[0]
-    assert task.status is TaskStatus.PASSED
+    assert task.status is TaskStatus.FAILED
+    assert task.attempts == 0
+    assert task.errors[0].category == "script"
+    assert task.errors[0].type == "ScriptLoadError"
+    assert "not_there.py" in task.errors[0].message
+
+    missing_hook = make_request(
+        "missing_hook",
+        scripts={"post_response": "scripts/empty.py"},
+        assertions=[{"status": 200}],
+    )
+    root2 = http_project(
+        [missing_hook],
+        extra_files={"scripts/__init__.py": "", "scripts/empty.py": "VALUE = 1\n"},
+    )
+    result2, _r2, _s2 = run_project(root2)
+    task2 = result2.tasks[0]
+    assert task2.status is TaskStatus.FAILED
+    assert task2.errors[0].category == "script"
+    assert task2.errors[0].type == "ScriptLoadError"
+    assert "post_response" in task2.errors[0].message
+
+
+def test_optional_scripts_skip_missing_files_and_hooks(http_project, run_project, make_request) -> None:
+    request = make_request(
+        "optional_missing",
+        scripts={
+            "pre_request": {"path": "scripts/not_there.py", "optional": True},
+            "post_response": {"path": "scripts/empty.py", "optional": True},
+            "test": {"file": "scripts/not_there_either.py", "optional": True},
+        },
+        assertions=[{"status": 200}],
+    )
+    root = http_project([request], extra_files={"scripts/__init__.py": "", "scripts/empty.py": "VALUE = 1\n"})
+    result, _r, _s = run_project(root)
+    task = result.tasks[0]
+    assert task.status is TaskStatus.PASSED, (task.errors, task.failed_assertions)
     assert [a.kind for a in task.assertions] == ["status"]
 
 

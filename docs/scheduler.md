@@ -86,7 +86,9 @@ Disabled entries are removed before validation, so depending on one is an unknow
 | `SKIPPED` | A dependency didn't end `PASSED` |
 | `CANCELLED` | Still pending when timeout or fail-fast stopped dispatch |
 
-A task passes only when its error list is empty and every assertion passed, including `test(ctx)`.
+A task passes only when its error list is empty, every assertion passed (including `test(ctx)`),
+and at least one assertion was evaluated. Requests with no declarative assertions and no `test` hook
+fail with `NoAssertionsError` unless `allow_no_assertions: true` is set.
 
 ## Execution rules
 
@@ -107,12 +109,14 @@ A task passes only when its error list is empty and every assertion passed, incl
 `--fail-fast` cancels pending tasks after the first `FAILED`. Tasks already running finish with
 their real result. `RunResult.fail_fast_triggered` records it.
 
-`--timeout SECONDS` sets a monotonic deadline checked by the scheduler and every HTTP attempt. When
-it expires, pending tasks are `CANCELLED` (`Run timeout exceeded`), and in-flight requests have their
-per-phase timeouts capped to the remaining budget. A request that times out is `FAILED` with
-category `timeout`. Python hook code can't be interrupted mid-function, but workers return soon
-because HTTP waits are capped and remaining retries are skipped. `RunResult.timed_out` is set and
-the run exits `1`, even if every task that managed to finish passed.
+`--timeout SECONDS` is a **soft** monotonic deadline checked by the scheduler and every HTTP
+attempt. When it expires, pending tasks are `CANCELLED` (`Run timeout exceeded`), and in-flight
+requests have their per-phase timeouts capped to the remaining budget and skip further retries. A
+request that times out is `FAILED` with category `timeout`. Synchronous Python hooks run in worker
+threads and cannot be interrupted mid-function, so a blocking hook can make total wall time exceed
+`--timeout`; use an outer process/container timeout (for example a CI job timeout) when a hard
+upper bound is required. `RunResult.timed_out` is set and the run exits `1`, even if every task that
+managed to finish passed.
 
 ## Isolation
 
@@ -124,8 +128,9 @@ Each task gets fresh runtime state:
 | Request / response | New mutable request and a response bound only to this task |
 | Cookies | New HTTPX client and jar seeded from dependency snapshots, empty for root tasks |
 | `ctx.data` | Fresh dict shared by this task's hooks only |
+| Hook modules | Loaded/cached per task scope; concurrent tasks do not share hook module globals |
 | `ctx.vars.set` | Changes only this task; only the runtime layer is offered to dependents |
-| Logger / redactor | Shared thread-safe registry; output is redacted |
+| Logger / redactor | Shared thread-safe registry; output is redacted, including declared `sensitive_fields` |
 | Secrets | Shared read-only `SecretManager` |
 
 As a result, sibling branches can't see each other's runtime variables or cookies, an unrelated
@@ -208,4 +213,5 @@ Graph state lives on the main thread. A `ThreadPoolExecutor(max_workers=N)` runs
 workers get finished dependency results and copy what they need. When a worker finishes, the main
 thread updates the graph, propagates skips and submits newly ready tasks, so no extra locking is
 needed. HTTP calls are synchronous HTTPX calls per task; `ScriptLoader` synchronizes module
-loading and caching.
+loading, caches per task scope and releases that scope when the task finishes. Topological order
+uses a min-heap keyed by configuration position, keeping large DAG ordering O((V+E) log V).

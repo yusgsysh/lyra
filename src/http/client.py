@@ -6,10 +6,11 @@ import json
 import mimetypes
 import time
 import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from http.cookiejar import Cookie
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping
+from typing import Any, BinaryIO
 from urllib.parse import urlencode
 
 import httpx
@@ -57,7 +58,14 @@ def _format_params(params: dict[str, Any]) -> list[tuple[str, str]]:
     return pairs
 
 
-def _read_body_file(root: Path, raw_path: str, label: str) -> bytes:
+def _open_body_file(
+    root: Path,
+    raw_path: str,
+    label: str,
+    *,
+    max_bytes: int | None = None,
+    used_bytes: int = 0,
+) -> tuple[BinaryIO, int]:
     try:
         path = resolve_project_path(root, raw_path, must_exist=True)
     except Exception as exc:
@@ -65,9 +73,19 @@ def _read_body_file(root: Path, raw_path: str, label: str) -> bytes:
     if not path.is_file():
         raise RequestBuildError(f"{label}: {raw_path!r} is not a regular file")
     try:
-        return path.read_bytes()
+        size = path.stat().st_size
     except OSError as exc:
-        raise RequestBuildError(f"{label}: cannot read {raw_path!r}: {exc}") from exc
+        raise RequestBuildError(f"{label}: cannot stat {raw_path!r}: {exc}") from exc
+    if max_bytes is not None and used_bytes + size > max_bytes:
+        raise RequestBuildError(
+            f"{label}: upload size {used_bytes + size} bytes exceeds "
+            f"max_upload_bytes={max_bytes}"
+        )
+    try:
+        handle = path.open("rb")
+    except OSError as exc:
+        raise RequestBuildError(f"{label}: cannot open {raw_path!r}: {exc}") from exc
+    return handle, size
 
 
 def _ensure_content_type(headers: dict[str, str], value: str | None) -> None:
@@ -83,9 +101,18 @@ def _drop_header(headers: dict[str, str], name: str) -> None:
 
 
 def _encode_body(
-    request: Request, root: Path, headers: dict[str, str]
+    request: Request,
+    root: Path,
+    headers: dict[str, str],
+    handles: list[BinaryIO],
+    *,
+    max_upload_bytes: int | None = None,
 ) -> dict[str, Any]:
-    """Return keyword arguments for ``httpx.Client.build_request``."""
+    """Return keyword arguments for ``httpx.Client.build_request``.
+
+    File bodies and multipart attachments are streamed from open binary handles
+    (tracked in ``handles`` so the caller closes them after each attempt).
+    """
 
     body = request.body
     if body is None:
@@ -102,19 +129,28 @@ def _encode_body(
         # HTTPX must generate the boundary itself.
         _drop_header(headers, "Content-Type")
         fields: dict[str, str | list[str]] = {}
-        files: list[tuple[str, tuple[str, bytes, str]]] = []
+        files: list[tuple[str, tuple[str, BinaryIO, str]]] = []
+        file_bytes = 0
         for name, value in body.fields.items():
             items = value if isinstance(value, list) else [value]
             for item in items:
                 if isinstance(item, MultipartPart):
-                    content = _read_body_file(root, item.file, f"multipart field {name!r}")
+                    handle, size = _open_body_file(
+                        root,
+                        item.file,
+                        f"multipart field {name!r}",
+                        max_bytes=max_upload_bytes,
+                        used_bytes=file_bytes,
+                    )
+                    handles.append(handle)
+                    file_bytes += size
                     filename = item.filename or Path(item.file).name
                     content_type = (
                         item.content_type
                         or mimetypes.guess_type(filename)[0]
                         or "application/octet-stream"
                     )
-                    files.append((str(name), (filename, content, content_type)))
+                    files.append((str(name), (filename, handle, content_type)))
                 else:
                     text_value = _query_text(item, name)
                     if name in fields:
@@ -152,7 +188,13 @@ def _encode_body(
         _ensure_content_type(headers, body.content_type or "text/plain")
         return {"content": content}
     if isinstance(body, FileBody):
-        content = _read_body_file(root, body.path, "file body")
+        handle, _size = _open_body_file(
+            root,
+            body.path,
+            "file body",
+            max_bytes=max_upload_bytes,
+        )
+        handles.append(handle)
         filename = body.filename or Path(body.path).name
         content_type = (
             body.content_type
@@ -160,7 +202,8 @@ def _encode_body(
             or "application/octet-stream"
         )
         _ensure_content_type(headers, content_type)
-        return {"content": content}
+        # A binary file object is streamed by HTTPX and gets Content-Length from fileno().
+        return {"content": handle}
     # Plain Python values are JSON.
     try:
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -170,8 +213,36 @@ def _encode_body(
     return {"content": payload}
 
 
-def build_httpx_request(client: httpx.Client, request: Request, root: Path) -> httpx.Request:
-    """Convert the mutable runtime request into an HTTPX request."""
+@dataclass
+class PreparedRequest:
+    """One replayable HTTPX request plus file handles owned by this attempt."""
+
+    request: httpx.Request
+    _handles: list[BinaryIO] = field(default_factory=list)
+
+    def close(self) -> None:
+        for handle in self._handles:
+            try:
+                handle.close()
+            except OSError:  # pragma: no cover - defensive
+                pass
+        self._handles.clear()
+
+    def __enter__(self) -> PreparedRequest:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
+
+
+def prepare_httpx_request(
+    client: httpx.Client,
+    request: Request,
+    root: Path,
+    *,
+    max_upload_bytes: int | None = None,
+) -> PreparedRequest:
+    """Build a fresh HTTPX request; callers must close it after sending."""
 
     if not isinstance(request.url, str) or not request.url.strip():
         raise RequestBuildError("Request URL is empty")
@@ -185,24 +256,62 @@ def build_httpx_request(client: httpx.Client, request: Request, root: Path) -> h
         raise RequestBuildError("Request cookies must be a mapping")
     headers = {str(key): str(value) for key, value in request.headers.items()}
     params = _format_params(dict(request.params))
-    kwargs = _encode_body(request, root, headers)
-    cookies = {str(k): str(v) for k, v in request.cookies.items()} if request.cookies else None
+    handles: list[BinaryIO] = []
     try:
-        httpx_request = client.build_request(
-            request.method.upper(),
-            request.url,
-            params=params or None,
-            headers=headers,
-            cookies=cookies,
-            **kwargs,
+        kwargs = _encode_body(
+            request,
+            root,
+            headers,
+            handles,
+            max_upload_bytes=max_upload_bytes,
         )
-    except RequestBuildError:
+        cookies = {str(k): str(v) for k, v in request.cookies.items()} if request.cookies else None
+        try:
+            httpx_request = client.build_request(
+                request.method.upper(),
+                request.url,
+                params=params or None,
+                headers=headers,
+                cookies=cookies,
+                **kwargs,
+            )
+        except RequestBuildError:
+            raise
+        except httpx.InvalidURL as exc:
+            raise RequestBuildError(f"Invalid request URL: {exc}") from exc
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise RequestBuildError(f"Failed to build HTTP request: {exc}") from exc
+    except BaseException:
+        for handle in handles:
+            try:
+                handle.close()
+            except OSError:  # pragma: no cover - defensive
+                pass
         raise
-    except httpx.InvalidURL as exc:
-        raise RequestBuildError(f"Invalid request URL: {exc}") from exc
-    except (httpx.HTTPError, ValueError, TypeError) as exc:
-        raise RequestBuildError(f"Failed to build HTTP request: {exc}") from exc
-    return httpx_request
+    return PreparedRequest(httpx_request, handles)
+
+
+def build_httpx_request(
+    client: httpx.Client,
+    request: Request,
+    root: Path,
+    *,
+    max_upload_bytes: int | None = None,
+) -> httpx.Request:
+    """Convert the mutable runtime request into an HTTPX request.
+
+    Prefer :func:`prepare_httpx_request` when uploading files so handles are
+    closed deterministically after the request is sent.
+    """
+
+    prepared = prepare_httpx_request(
+        client,
+        request,
+        root,
+        max_upload_bytes=max_upload_bytes,
+    )
+    prepared.request.extensions["lyra_prepared_handles"] = prepared._handles
+    return prepared.request
 
 
 class HTTPClient:
@@ -242,9 +351,8 @@ class HTTPClient:
         return cookie_dict(self.client.cookies)
 
     def send(self, request: Request, *, deadline: float | None = None) -> HTTPResult:
-        """Send a request with the configured policy and return an HTTPResult."""
+        """Send a request with retries; each attempt rebuilds the request object."""
 
-        httpx_request = build_httpx_request(self.client, request, self.root)
         method = request.method.upper()
         allowed = self.config.retry.allowed_attempts(method)
         safe_url = self.redactor.redact_url(request.url)
@@ -267,72 +375,87 @@ class HTTPClient:
             self.logger.debug(
                 "HTTP %s %s (attempt %d/%d)", method, safe_url, attempt, allowed
             )
-            httpx_request.extensions["timeout"] = timeout_conf.to_httpx().as_dict()
-            try:
-                response = self.client.send(
-                    httpx_request,
-                    follow_redirects=self.config.follow_redirects,
-                )
-            except httpx.HTTPError as exc:
-                kind, retryable, message = classify_transport_error(exc)
-                can_retry = retryable and attempt < allowed
-                if can_retry and deadline is not None and deadline - time.monotonic() <= 0:
-                    can_retry = False
-                if can_retry:
+            attempt_start = time.monotonic()
+            # Rebuild the HTTPX request for every attempt.  This keeps retries
+            # replayable (including file uploads opened fresh from disk).
+            with prepare_httpx_request(
+                self.client,
+                request,
+                self.root,
+                max_upload_bytes=self.config.max_upload_bytes,
+            ) as prepared:
+                httpx_request = prepared.request
+                httpx_request.extensions["timeout"] = timeout_conf.to_httpx().as_dict()
+                try:
+                    response = self.client.send(
+                        httpx_request,
+                        follow_redirects=self.config.follow_redirects,
+                    )
+                except httpx.HTTPError as exc:
+                    kind, retryable, message = classify_transport_error(exc)
+                    can_retry = retryable and attempt < allowed
+                    if can_retry and deadline is not None and deadline - time.monotonic() <= 0:
+                        can_retry = False
+                    if can_retry:
+                        wait = self.config.retry.delay_for(attempt)
+                        if deadline is not None:
+                            wait = min(wait, max(deadline - time.monotonic(), 0.0))
+                        self.logger.warning(
+                            "Retrying %s %s in %.3gs (next attempt %d/%d): %s",
+                            method, safe_url, wait, attempt + 1, allowed, message,
+                        )
+                        if wait > 0:
+                            time.sleep(wait)
+                        continue
+                    prefix = f"HTTP request failed after {attempt} attempt(s)" if attempt > 1 else "HTTP request failed"
+                    last_error = HTTPTransportError(
+                        f"{prefix}: {message}",
+                        kind=kind,
+                        attempts=attempt,
+                        cause_type=type(exc).__name__,
+                    )
+                    last_error.__cause__ = exc
+                    raise last_error from exc
+                attempt_elapsed = max(time.monotonic() - attempt_start, 0.0)
+                # Persist Set-Cookie headers even if the transport already did.
+                self.client.cookies.extract_cookies(response)
+                if response.status_code in self.config.retry.retry_statuses and attempt < allowed:
                     wait = self.config.retry.delay_for(attempt)
                     if deadline is not None:
                         wait = min(wait, max(deadline - time.monotonic(), 0.0))
                     self.logger.warning(
-                        "Retrying %s %s in %.3gs (next attempt %d/%d): %s",
-                        method, safe_url, wait, attempt + 1, allowed, message,
+                        "Retrying %s %s after HTTP %d in %.3gs (next attempt %d/%d)",
+                        method, safe_url, response.status_code, wait, attempt + 1, allowed,
                     )
                     if wait > 0:
                         time.sleep(wait)
                     continue
-                prefix = f"HTTP request failed after {attempt} attempt(s)" if attempt > 1 else "HTTP request failed"
-                last_error = HTTPTransportError(
-                    f"{prefix}: {message}",
-                    kind=kind,
+                measured = max(time.monotonic() - total_start, 0.0)
+                if response.elapsed is not None:
+                    response_elapsed = max(response.elapsed.total_seconds(), 0.0)
+                else:
+                    response_elapsed = attempt_elapsed
+                headers = ResponseHeaders(response.headers.multi_items())
+                result = Response(
+                    status=response.status_code,
+                    headers=headers,
+                    body=response.content,
+                    elapsed=response_elapsed,
+                    url=str(response.url),
+                    reason=response.reason_phrase,
+                    http_version=response.http_version,
+                    cookies=self.cookie_dict(),
+                )
+                self.logger.debug(
+                    "HTTP %s %s -> %d in %.1f ms (attempts: %d)",
+                    method, safe_url, response.status_code, measured * 1000, attempt,
+                )
+                return HTTPResult(
+                    response=result,
                     attempts=attempt,
-                    cause_type=type(exc).__name__,
+                    duration_ms=measured * 1000,
+                    response_time_ms=response_elapsed * 1000,
                 )
-                last_error.__cause__ = exc
-                raise last_error from exc
-
-            # Persist Set-Cookie headers even if the transport already did.
-            self.client.cookies.extract_cookies(response)
-            if response.status_code in self.config.retry.retry_statuses and attempt < allowed:
-                wait = self.config.retry.delay_for(attempt)
-                if deadline is not None:
-                    wait = min(wait, max(deadline - time.monotonic(), 0.0))
-                self.logger.warning(
-                    "Retrying %s %s after HTTP %d in %.3gs (next attempt %d/%d)",
-                    method, safe_url, response.status_code, wait, attempt + 1, allowed,
-                )
-                if wait > 0:
-                    time.sleep(wait)
-                continue
-
-            measured = time.monotonic() - total_start
-            elapsed = measured
-            if response.elapsed is not None:
-                elapsed = max(response.elapsed.total_seconds(), 0.0)
-            headers = ResponseHeaders(response.headers.multi_items())
-            result = Response(
-                status=response.status_code,
-                headers=headers,
-                body=response.content,
-                elapsed=elapsed,
-                url=str(response.url),
-                reason=response.reason_phrase,
-                http_version=response.http_version,
-                cookies=self.cookie_dict(),
-            )
-            self.logger.debug(
-                "HTTP %s %s -> %d in %.1f ms (attempts: %d)",
-                method, safe_url, response.status_code, measured * 1000, attempt,
-            )
-            return HTTPResult(response=result, attempts=attempt, duration_ms=measured * 1000)
 
         # The loop either returns or raises; this is only a defensive fallback.
         raise last_error or HTTPTransportError("HTTP request failed")  # pragma: no cover

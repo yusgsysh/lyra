@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 from collections.abc import Mapping, Sequence
 
 from lyra.core.collection import DependencySpec
@@ -67,16 +68,20 @@ class DependencyGraph:
     def _topological_order(self) -> list[str]:
         indegree = dict(self.indegree)
         position = {task_id: index for index, task_id in enumerate(self.task_ids)}
-        ready = sorted((tid for tid in self.task_ids if indegree[tid] == 0), key=position.__getitem__)
+        ready = [
+            (position[task_id], task_id)
+            for task_id in self.task_ids
+            if indegree[task_id] == 0
+        ]
+        heapq.heapify(ready)
         order: list[str] = []
         while ready:
-            current = ready.pop(0)
+            _pos, current = heapq.heappop(ready)
             order.append(current)
             for dependent in self.dependents[current]:
                 indegree[dependent] -= 1
                 if indegree[dependent] == 0:
-                    ready.append(dependent)
-                    ready.sort(key=position.__getitem__)
+                    heapq.heappush(ready, (position[dependent], dependent))
         if len(order) != len(self.task_ids):  # pragma: no cover - cycles caught earlier
             raise CycleError("Circular dependency detected in request graph")
         return order

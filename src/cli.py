@@ -359,7 +359,12 @@ def run(
         None, "--output", "-o", help="Report output path (for json/junit/html)."
     ),
     timeout: Optional[float] = typer.Option(
-        None, "--timeout", help="Run-wide timeout in seconds. Pending tasks are cancelled."
+        None,
+        "--timeout",
+        help=(
+            "Soft run-wide deadline in seconds; pending tasks are cancelled and HTTP "
+            "waits are capped, but synchronous Python hooks are not interrupted."
+        ),
     ),
     fail_fast: bool = typer.Option(
         False, "--fail-fast", help="Cancel pending tasks after the first failure."

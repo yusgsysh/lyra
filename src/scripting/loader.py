@@ -91,12 +91,19 @@ def _format_exception(exc: BaseException) -> str:
 
 
 class ScriptLoader:
-    """Resolve, import and cache Python scripts for one project run."""
+    """Resolve, import and cache Python scripts for one project run.
+
+    Modules are cached per ``(scope, path)``.  The engine passes a task ID as
+    scope, so each task gets its own module namespace and module-level globals
+    are not shared by concurrent tasks.
+    """
+
+    DEFAULT_SCOPE = "__default__"
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
-        self._modules: dict[Path, ModuleType] = {}
-        self._module_names: dict[str, Path] = {}
+        self._modules: dict[tuple[str, Path], ModuleType] = {}
+        self._module_names: dict[str, tuple[str, Path]] = {}
         self._lock = threading.RLock()
         self._closed = False
         _register_root(self.root)
@@ -118,6 +125,19 @@ class ScriptLoader:
             self._modules.clear()
         _unregister_root(self.root)
 
+    def release_scope(self, scope: str) -> None:
+        """Drop cached modules for one task scope after it completes."""
+
+        with self._lock:
+            stale_names = [
+                name for name, (item_scope, _path) in self._module_names.items() if item_scope == scope
+            ]
+            for name in stale_names:
+                self._module_names.pop(name, None)
+                sys.modules.pop(name, None)
+            for key in [key for key in self._modules if key[0] == scope]:
+                self._modules.pop(key, None)
+
     def _resolve(self, raw_path: str) -> Path | None:
         try:
             path = resolve_project_path(self.root, raw_path)
@@ -129,13 +149,17 @@ class ScriptLoader:
             return None
         return path
 
-    def load_module(self, path: Path) -> ModuleType:
+    def load_module(self, path: Path, *, scope: str | None = None) -> ModuleType:
         resolved = path.resolve()
+        module_scope = self.DEFAULT_SCOPE if scope is None else scope
         with self._lock:
-            cached = self._modules.get(resolved)
+            cache_key = (module_scope, resolved)
+            cached = self._modules.get(cache_key)
             if cached is not None:
                 return cached
-            digest = hashlib.sha1(str(resolved).encode("utf-8")).hexdigest()[:16]
+            digest = hashlib.sha1(
+                f"{module_scope}\0{resolved}".encode("utf-8")
+            ).hexdigest()[:16]
             module_name = f"_lyra_user_script_{digest}"
             spec = importlib.util.spec_from_file_location(module_name, resolved)
             if spec is None or spec.loader is None:
@@ -158,23 +182,43 @@ class ScriptLoader:
                     cause_type=type(exc).__name__,
                     traceback=_format_exception(exc),
                 ) from exc
-            self._modules[resolved] = module
-            self._module_names[module_name] = resolved
+            self._modules[cache_key] = module
+            self._module_names[module_name] = (module_scope, resolved)
             return module
 
-    def get_hook(self, script_path: str | None, hook: str) -> Any | None:
-        """Return the hook callable, or ``None`` when script/hook is absent."""
+    def get_hook(
+        self,
+        script_path: str | None,
+        hook: str,
+        *,
+        optional: bool = False,
+        scope: str | None = None,
+    ) -> Any | None:
+        """Return the hook callable; missing references error unless optional."""
 
         if script_path is None:
             return None
         path = self._resolve(script_path)
         if path is None:
-            # Missing scripts are skipped by design.
-            return None
-        module = self.load_module(path)
+            if optional:
+                return None
+            raise ScriptLoadError(
+                f"Script file not found: {script_path!r} (required for hook {hook!r})",
+                hook=hook,
+                script=script_path,
+                cause_type="FileNotFoundError",
+            )
+        module = self.load_module(path, scope=scope)
         hook_callable = getattr(module, hook, None)
         if hook_callable is None:
-            return None
+            if optional:
+                return None
+            raise ScriptLoadError(
+                f"Hook {hook!r} not found in script {script_path!r}",
+                hook=hook,
+                script=script_path,
+                cause_type="AttributeError",
+            )
         if not callable(hook_callable):
             raise ScriptLoadError(
                 f"Hook {hook!r} in script {script_path!r} is not callable",

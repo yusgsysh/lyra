@@ -277,6 +277,11 @@ class HtmlReporter(Reporter):
                     f'<br /><span style="font-size:11px;color:#6b7280;">'
                     f"{_esc(attempts)} attempt{suffix}</span>"
                 )
+            if task.get("request_duration_ms") is not None:
+                time_cell += (
+                    f'<br /><span style="font-size:11px;color:#6b7280;">'
+                    f"HTTP {_esc(_duration(float(task['request_duration_ms'])))}</span>"
+                )
             row_bg = "#ffffff" if index % 2 == 0 else "#f9fafb"
             rows.append(
                 f'<tr bgcolor="{row_bg}">\n'

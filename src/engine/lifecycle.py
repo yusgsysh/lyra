@@ -15,6 +15,7 @@ from __future__ import annotations
 import traceback
 from dataclasses import dataclass
 
+from lyra.config import ScriptRef
 from lyra.core.assertions import AssertionResult
 from lyra.core.context import ExecutionContext
 from lyra.core.exceptions import ScriptLoadError
@@ -42,19 +43,33 @@ def format_exception_brief(exc: BaseException, *, include_source: bool = False) 
 
 def invoke_hook(
     loader: ScriptLoader,
-    script_path: str | None,
+    script: ScriptRef | str | None,
     hook: str,
     ctx: ExecutionContext,
+    *,
+    scope: str | None = None,
 ) -> HookOutcome:
-    """Load and call ``hook(ctx)`` from ``script_path``.
+    """Load and call ``hook(ctx)`` from ``script``.
 
-    * Missing script file or missing hook function -> skipped (``ran=False``).
+    * Required (default) missing script file or hook function -> ``ScriptLoadError``.
+    * Optional references (``optional: true``) skip missing files/hooks.
     * ``AssertionError`` in ``test`` -> failed test assertion.
     * Any other exception (and AssertionError in pre/post) -> script error.
     """
 
+    if isinstance(script, ScriptRef):
+        script_path: str | None = script.path
+        optional = script.optional
+    else:
+        script_path = script
+        optional = False
     try:
-        func = loader.get_hook(script_path, hook)
+        func = loader.get_hook(
+            script_path,
+            hook,
+            optional=optional,
+            scope=scope,
+        )
     except ScriptLoadError as exc:
         return HookOutcome(
             ran=False,

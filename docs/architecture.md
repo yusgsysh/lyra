@@ -33,8 +33,8 @@ result models and `utils.redaction`, so logs and every report share the same san
 | `core/assertions.py` | JSON path lookup, declarative assertions, extraction |
 | `core/context.py`, `core/result.py` | `ctx`, task statuses and result models |
 | `variables/` | `{{name}}` interpolation, recursive resolution, five scopes, `.env` parsing |
-| `http/` | Request building, per-task HTTPX client, retries, timeouts, cookie snapshots |
-| `scripting/` | Python hook loading with project-root imports, `ctx` construction, `CryptoKit` |
+| `http/` | Request building, per-task HTTPX client, retries, timeouts, streaming file uploads, cookie snapshots |
+| `scripting/` | Python hook loading (per-task module scopes) with project-root imports, `ctx` construction, `CryptoKit` |
 | `crypto/` | Hash, HMAC, RSA, AES and encoding helpers |
 | `engine/dependency.py` | Graph validation (missing, duplicate, self, cycles) and topological order |
 | `engine/scheduler.py` | Main-thread state machine, thread pool, skip/cancel propagation, `RunResult` |
@@ -76,20 +76,28 @@ downstream tasks. Reporters never serialize those internal fields.
 `pre_request` runs before the request is converted to an HTTPX request, so scripts can change the
 method, URL, headers, query, cookies and body. Body encoding (JSON, form, multipart, raw, file),
 auth application and default content types happen while building the HTTP request. File paths are
-checked against the project root.
+checked against the project root; file uploads are streamed in chunks and capped by
+`max_upload_bytes`.
 
-Retries wrap HTTPX sends only. Variable rendering, hooks, extraction, `test` and declarative
-assertions sit outside the retry loop, so a script error or failed assertion never causes another
-HTTP call. Every attempt gets its own timeout, capped by the run deadline when `--timeout` is set.
-Transport errors are classified (`timeout`, `connect`, `tls`, `protocol`, `redirect`, `proxy`,
-`invalid_url`, and so on) and wrapped as `HTTPTransportError`. A final retryable status is returned
-as a normal response for assertions to judge.
+Retries wrap HTTPX sends only. Each retry attempt rebuilds a fresh HTTPX request (and re-opens any
+file upload handles), so consumable bodies are replayable. Variable rendering, hooks, extraction,
+`test` and declarative assertions sit outside the retry loop, so a script error or failed assertion
+never causes another HTTP call. Every attempt gets its own timeout, capped by the run soft deadline
+when `--timeout` is set. Transport errors are classified (`timeout`, `connect`, `tls`, `protocol`,
+`redirect`, `proxy`, `invalid_url`, and so on) and wrapped as `HTTPTransportError`. A final
+retryable status is returned as a normal response for assertions to judge. Ambient proxies/CA env
+vars are ignored unless `trust_env` is enabled.
+
+Hook modules are loaded and cached per task scope; `ctx.data` is per request. `ScriptLoader` keeps
+the project root on `sys.path` for the run and removes scoped modules and project modules on close.
 
 ## Reporting
 
 `RunResult` keeps tasks in configuration order. Reporters call the shared helpers in
-`reporting/base.py`, which redact registered values, sensitive keys, URLs and tracebacks first.
-JSON, JUnit and HTML files are written atomically; terminal output uses the same sanitized view.
+`reporting/base.py`, which redact registered values, built-in and declared sensitive keys, URLs
+and tracebacks first. Reports include task end-to-end duration, retry-inclusive request duration and
+final-attempt response time. JSON, JUnit and HTML files are written atomically; terminal output
+uses the same sanitized view.
 The HTML reporter uses table layouts, inline styles and XHTML 1.0 markup so reports also render in
 Outlook's Word-based rendering engine.
 

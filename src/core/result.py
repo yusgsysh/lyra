@@ -78,6 +78,7 @@ class TaskResult:
     started_at: datetime | None = None
     duration_ms: float = 0.0
     request_duration_ms: float | None = None
+    response_time_ms: float | None = None
     response_status: int | None = None
     assertions: list[AssertionResult] = field(default_factory=list)
     errors: list[ErrorInfo] = field(default_factory=list)

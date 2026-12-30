@@ -324,9 +324,9 @@ class TestHandler(BaseHTTPRequestHandler):
             fail = int((query.get("fail") or ["1"])[0])
             count = self._increment("flaky", key)
             if count <= fail:
-                self._send_json(503, {"attempt": count, "ok": False})
+                self._send_json(503, {"attempt": count, "ok": False, "body_len": len(body)})
             else:
-                self._send_json(200, {"attempt": count, "ok": True})
+                self._send_json(200, {"attempt": count, "ok": True, "body_len": len(body)})
             return
 
         if path == "/retry-status":

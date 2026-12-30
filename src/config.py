@@ -97,17 +97,39 @@ def _reject_bool_timeout(value: Any) -> Any:
     return value
 
 
+def _reject_bool_max_upload(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("max_upload_bytes must be a positive integer or null")
+    return value
+
+
+def _normalize_sensitive_fields(value: list[str]) -> list[str]:
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError("sensitive_fields entries must be non-empty strings")
+        cleaned = item.strip()
+        if cleaned not in result:
+            result.append(cleaned)
+    return result
+
+
 class Settings(StrictModel):
     timeout: float | TimeoutConfig = 30.0
     retry: RetryConfig = Field(default_factory=RetryConfig)
     follow_redirects: bool = True
     verify_tls: bool | str = True
     proxy: str | None = None
+    trust_env: bool = False
+    max_upload_bytes: int | None = Field(default=100 * 1024 * 1024, ge=1)
     workers: int = Field(default=4, ge=1)
     env_file: str = ".env"
     secrets_file: str = "secrets.enc"
 
     _validate_timeout = field_validator("timeout", mode="before")(_reject_bool_timeout)
+    _validate_max_upload = field_validator("max_upload_bytes", mode="before")(
+        _reject_bool_max_upload
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +150,7 @@ class EnvironmentConfig(StrictModel):
     secrets: dict[str, SecretRef] = Field(default_factory=dict)
     inject_env: dict[str, str] = Field(default_factory=dict)
     env_file: str | None = None
+    sensitive_fields: list[str] = Field(default_factory=list)
 
     @field_validator("inject_env", mode="before")
     @classmethod
@@ -150,6 +173,11 @@ class EnvironmentConfig(StrictModel):
             if not _ID_RE.match(name):
                 raise ValueError(f"secret name {name!r} is not a valid identifier")
         return value
+
+    @field_validator("sensitive_fields")
+    @classmethod
+    def _validate_sensitive_fields(cls, value: list[str]) -> list[str]:
+        return _normalize_sensitive_fields(value)
 
 
 # ---------------------------------------------------------------------------
@@ -404,16 +432,35 @@ class AssertionSpec(StrictModel):
 # ---------------------------------------------------------------------------
 
 
-class ScriptsConfig(StrictModel):
-    pre_request: str | None = None
-    post_response: str | None = None
-    test: str | None = None
+class ScriptRef(StrictModel):
+    """Reference to a hook script; ``optional`` allows a missing file or hook."""
 
-    @field_validator("pre_request", "post_response", "test")
+    path: str
+    optional: bool = False
+
+    @field_validator("path")
     @classmethod
-    def _non_empty_path(cls, value: str | None, info: Any) -> str | None:
-        if value is not None:
-            _require_non_empty(value, info.field_name)
+    def _non_empty_path(cls, value: str) -> str:
+        return _require_non_empty(value, "script path")
+
+
+class ScriptsConfig(StrictModel):
+    pre_request: ScriptRef | None = None
+    post_response: ScriptRef | None = None
+    test: ScriptRef | None = None
+
+    @field_validator("pre_request", "post_response", "test", mode="before")
+    @classmethod
+    def _coerce_script_ref(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return {"path": value}
+        if isinstance(value, Mapping):
+            data = dict(value)
+            if "path" not in data and "file" in data:
+                data["path"] = data.pop("file")
+            return data
         return value
 
 
@@ -432,9 +479,14 @@ class HttpRequestSpec(StrictModel):
     follow_redirects: bool | None = None
     verify_tls: bool | str | None = None
     proxy: str | None = None
+    trust_env: bool | None = None
+    max_upload_bytes: int | None = Field(default=None, ge=1)
     cookies: dict[str, str] = Field(default_factory=dict)
 
     _validate_timeout = field_validator("timeout", mode="before")(_reject_bool_timeout)
+    _validate_max_upload = field_validator("max_upload_bytes", mode="before")(
+        _reject_bool_max_upload
+    )
 
     @field_validator("method", mode="before")
     @classmethod
@@ -478,6 +530,8 @@ class RequestConfig(StrictModel):
     request: HttpRequestSpec
     scripts: ScriptsConfig = Field(default_factory=ScriptsConfig)
     assertions: list[AssertionSpec] = Field(default_factory=list)
+    allow_no_assertions: bool = False
+    sensitive_fields: list[str] = Field(default_factory=list)
     extract: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("tags")
@@ -491,6 +545,11 @@ class RequestConfig(StrictModel):
             if cleaned not in seen:
                 seen.append(cleaned)
         return seen
+
+    @field_validator("sensitive_fields")
+    @classmethod
+    def _validate_sensitive_fields(cls, value: list[str]) -> list[str]:
+        return _normalize_sensitive_fields(value)
 
     @field_validator("extract")
     @classmethod
@@ -546,6 +605,7 @@ class CollectionConfig(StrictModel):
     description: str | None = None
     tags: list[str] = Field(default_factory=list)
     variables: dict[str, Any] = Field(default_factory=dict)
+    sensitive_fields: list[str] = Field(default_factory=list)
     requests: list[CollectionRequestRef] = Field(default_factory=list)
 
     @field_validator("tags")
@@ -557,6 +617,11 @@ class CollectionConfig(StrictModel):
             if cleaned and cleaned not in seen:
                 seen.append(cleaned)
         return seen
+
+    @field_validator("sensitive_fields")
+    @classmethod
+    def _validate_sensitive_fields(cls, value: list[str]) -> list[str]:
+        return _normalize_sensitive_fields(value)
 
     @model_validator(mode="after")
     def _unique_request_ids(self) -> CollectionConfig:
@@ -586,8 +651,14 @@ class ProjectConfig(StrictModel):
     infer_dependencies: bool = True
     settings: Settings = Field(default_factory=Settings)
     variables: dict[str, Any] = Field(default_factory=dict)
+    sensitive_fields: list[str] = Field(default_factory=list)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
     collections: list[CollectionRef] = Field(default_factory=list)
+
+    @field_validator("sensitive_fields")
+    @classmethod
+    def _validate_sensitive_fields(cls, value: list[str]) -> list[str]:
+        return _normalize_sensitive_fields(value)
 
     @model_validator(mode="after")
     def _unique_collections(self) -> ProjectConfig:

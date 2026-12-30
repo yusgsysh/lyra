@@ -12,7 +12,7 @@ from lyra import __version__
 from lyra.core.assertions import AssertionResult
 from lyra.core.result import ErrorInfo, RunResult, TaskResult
 from lyra.utils.paths import write_text_atomic
-from lyra.utils.redaction import MASK, Redactor, is_sensitive_key
+from lyra.utils.redaction import MASK, Redactor
 
 REPORT_SCHEMA_VERSION = "1"
 
@@ -40,7 +40,7 @@ def json_safe(value: Any) -> Any:
 
 
 def sanitize_assertion(assertion: AssertionResult, redactor: Redactor) -> dict[str, Any]:
-    sensitive_target = is_sensitive_key(assertion.target)
+    sensitive_target = redactor.is_sensitive_key(assertion.target)
     expected = json_safe(assertion.expected)
     actual = json_safe(assertion.actual)
     if sensitive_target:
@@ -90,6 +90,9 @@ def sanitize_task(task: TaskResult, redactor: Redactor) -> dict[str, Any]:
         "duration_ms": round(task.duration_ms, 3),
         "request_duration_ms": (
             round(task.request_duration_ms, 3) if task.request_duration_ms is not None else None
+        ),
+        "response_time_ms": (
+            round(task.response_time_ms, 3) if task.response_time_ms is not None else None
         ),
         "response_status": task.response_status,
         "attempts": task.attempts,

@@ -137,8 +137,10 @@ resolve variables -> pre_request -> send -> post_response -> extract -> test -> 
 
 If `pre_request` raises, no HTTP request is sent. An error in `post_response` is recorded but the
 rest of the steps still run. `AssertionError` inside `test` counts as a failed assertion; any other
-exception is a script error. Script errors don't trigger HTTP retries, and missing script files or
-hooks are simply skipped.
+exception is a script error. Script errors don't trigger HTTP retries. Missing script files or hooks
+are errors by default (validated by `lyra validate` and at runtime); mark a reference with
+`optional: true` to allow skipping. A request must evaluate at least one assertion (including a
+`test` hook) to pass; set `allow_no_assertions: true` to opt out explicitly.
 
 Hooks get `ctx.request`, read-only `ctx.response`, `ctx.vars`, `ctx.env`, `ctx.crypto`,
 `ctx.logger`, `ctx.config` and `ctx.data`. The full API is in [docs/scripting.md](docs/scripting.md).
@@ -169,8 +171,9 @@ several dependencies set the same variable, the last one listed in the config wi
 one to finish), and CLI `--var` values are never overwritten. Every task gets its own variables,
 cookies, HTTP client and `ctx.data`. If a dependency fails, its dependents are skipped while
 unrelated tasks keep going.
-`--timeout` cancels pending work and bounds in-flight requests; `--fail-fast` cancels pending work
-after the first failure.
+`--timeout` is a soft deadline: it cancels pending work and caps in-flight HTTP waits, but cannot
+interrupt synchronous Python hooks (use a CI/container timeout as a hard guard); `--fail-fast`
+cancels pending work after the first failure.
 
 `--report` writes `json`, `junit` or `html` in addition to the terminal summary. The HTML report is
 a self-contained XHTML file built with tables and inline CSS, so it renders in browsers and Outlook.
@@ -186,8 +189,9 @@ uv run lyra secrets set API_SECRET
 uv run lyra secrets list
 ```
 
-Resolved secrets, auth credentials, cookies and sensitive-looking fields are redacted in logs,
-terminal output and all report formats. More on variables and secrets in
+Resolved secrets, auth credentials, cookies, sensitive-looking fields and fields declared with
+`sensitive_fields` are redacted in logs, terminal output and all report formats; call
+`ctx.mark_sensitive(value)` for values a hook loads itself. More on variables and secrets in
 [docs/variables.md](docs/variables.md); scheduling details are in [docs/scheduler.md](docs/scheduler.md).
 
 ## Docs
@@ -205,8 +209,9 @@ terminal output and all report formats. More on variables and secrets in
 ## Development
 
 ```bash
-uv sync
+uv sync --frozen
 uv run pytest
+uv build
 ```
 
 ## License

@@ -28,6 +28,16 @@ def test_graph_topological_order_is_deterministic() -> None:
     assert graph.indegree["c"] == 2
 
 
+def test_large_graph_topological_order_uses_heap_and_keeps_config_order() -> None:
+    ids = [f"task_{index:04d}" for index in range(1500)]
+    deps = {
+        task_id: ([DependencySpec(ids[index - 1])] if index else [])
+        for index, task_id in enumerate(ids)
+    }
+    graph = DependencyGraph(ids, deps)
+    assert graph.order == ids
+
+
 def test_missing_duplicate_and_cycle_errors() -> None:
     with pytest.raises(MissingDependencyError, match="unknown"):
         validate_dependencies(["a"], {"a": [DependencySpec("ghost")]})
@@ -71,14 +81,39 @@ def test_script_loader_uses_normal_python_imports(tmp_path: Path) -> None:
         assert ctx == {"helper": "v1"}
         test_hook = loader.get_hook("scripts/hooks.py", "test")
         assert test_hook is not None and test_hook(ctx) == "ok"
-        # Missing hook / missing file are skipped by design.
-        assert loader.get_hook("scripts/hooks.py", "post_response") is None
-        assert loader.get_hook("scripts/missing.py", "pre_request") is None
+        # Missing hooks/files fail by default; optional references may skip.
+        with pytest.raises(ScriptLoadError, match="post_response"):
+            loader.get_hook("scripts/hooks.py", "post_response")
+        with pytest.raises(ScriptLoadError, match="missing.py"):
+            loader.get_hook("scripts/missing.py", "pre_request")
+        assert loader.get_hook("scripts/hooks.py", "post_response", optional=True) is None
+        assert loader.get_hook("scripts/missing.py", "pre_request", optional=True) is None
         assert loader.get_hook(None, "test") is None
         # Paths escaping the project root are rejected.
         with pytest.raises(ScriptLoadError, match="Invalid script path"):
             loader.get_hook("../outside.py", "test")
     assert str(tmp_path) not in sys.path
+
+
+def test_script_loader_scopes_module_globals_per_task(tmp_path: Path) -> None:
+    _script_project(
+        tmp_path,
+        "STATE = {'hits': 0}\n"
+        "def test(ctx):\n"
+        "    STATE['hits'] += 1\n"
+        "    return STATE['hits']\n",
+    )
+    with ScriptLoader(tmp_path) as loader:
+        first = loader.get_hook("scripts/hooks.py", "test", scope="task_a")
+        second = loader.get_hook("scripts/hooks.py", "test", scope="task_b")
+        assert first is not None and second is not None
+        assert first({}) == 1
+        assert second({}) == 1
+        assert first({}) == 2
+        assert second({}) == 2
+        loader.release_scope("task_a")
+        reloaded = loader.get_hook("scripts/hooks.py", "test", scope="task_a")
+        assert reloaded is not None and reloaded({}) == 1
 
 
 def test_script_loader_cleans_modules_between_projects(tmp_path: Path) -> None:

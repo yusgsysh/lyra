@@ -132,8 +132,10 @@ def test(ctx):
 ```
 
 `pre_request` 抛异常时请求不会发出去。`post_response` 出错只会记录下来，后面的步骤照常执行。
-`test` 里抛 `AssertionError` 算断言失败，其他异常算脚本错误。脚本错误不会触发 HTTP 重试；脚本文件或
-钩子函数不存在的话直接跳过。
+`test` 里抛 `AssertionError` 算断言失败，其他异常算脚本错误。脚本错误不会触发 HTTP 重试。脚本文件或
+钩子函数缺失默认会报错（`lyra validate` 和运行时都会检查）；只有显式写 `optional: true` 才允许跳过。
+请求必须至少有一个断言（包括 `test` 钩子）才能通过，否则会以 `NoAssertionsError` 失败；确实不需要
+断言时需显式设置 `allow_no_assertions: true`。
 
 钩子里可以拿到 `ctx.request`、只读的 `ctx.response`，以及 `ctx.vars`、`ctx.env`、`ctx.crypto`、
 `ctx.logger`、`ctx.config`、`ctx.data`。具体用法见 [docs/scripting.md](docs/scripting.md)。
@@ -160,8 +162,9 @@ environment 和 global 作用域的变量值递归解析；默认开启 `infer_d
 `tasks.<id>.<output>` 访问。可选的 `outputs` 映射（`outputs: {token: access_token}`）仍可把提取值
 映射成子任务的普通变量。多个依赖设置了同一个变量时，按配置里声明的顺序覆盖，谁最后跑完不影响结果；
 命令行传入的 `--var` 不会被覆盖。每个任务都有自己独立的变量、Cookie、HTTP 客户端和 `ctx.data`。
-依赖失败后，下游任务标记为跳过，不相关的任务继续执行。`--timeout` 会取消还没开始的任务，并限制
-在途请求的超时；`--fail-fast` 在第一个失败出现后取消剩余任务。
+依赖失败后，下游任务标记为跳过，不相关的任务继续执行。`--timeout` 是软超时：会取消还没开始的任务，
+并限制在途 HTTP 请求和重试，但无法中断同步 Python 钩子（需要硬上限时请配合 CI/容器的外部超时）；
+`--fail-fast` 在第一个失败出现后取消剩余任务。
 
 `--report` 除了终端摘要外，还能输出 `json`、`junit` 或 `html`。HTML 报告是一个自包含的 XHTML
 文件，用表格布局和内联样式，浏览器和 Outlook 里都能直接查看。不指定 `--output` 时，默认写入
@@ -177,8 +180,9 @@ uv run lyra secrets set API_SECRET
 uv run lyra secrets list
 ```
 
-解析出来的 Secret、认证凭据、Cookie 和名字看起来敏感的字段，在日志、终端输出以及各类报告文件里
-都会做脱敏。变量和 Secret 的细节见 [docs/variables.md](docs/variables.md)，调度部分见
+解析出来的 Secret、认证凭据、Cookie、名字看起来敏感的字段，以及通过 `sensitive_fields` 声明的字段，
+在日志、终端输出以及各类报告文件里都会做脱敏；脚本自己读取的未知值可调用 `ctx.mark_sensitive(value)`。
+变量和 Secret 的细节见 [docs/variables.md](docs/variables.md)，调度部分见
 [docs/scheduler.md](docs/scheduler.md)。
 
 ## 文档
@@ -198,8 +202,9 @@ uv run lyra secrets list
 ## 开发
 
 ```bash
-uv sync
+uv sync --frozen
 uv run pytest
+uv build
 ```
 
 ## 许可证

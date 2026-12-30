@@ -35,12 +35,14 @@ class VariablesAccessor:
     def set(self, name: str, value: Any, *, scope: str | Scope = Scope.RUNTIME) -> None:
         """Write a variable.  Default target is Runtime; origin is ``script``."""
 
-        from lyra.utils.redaction import is_sensitive_key
-
-        # Credential-looking names are stored as sensitive so logs and reports
-        # redact the value automatically.
+        # Declared and credential-looking names are stored as sensitive so logs
+        # and reports redact the value automatically.
         self._manager.set(
-            name, value, scope=scope, origin="script", sensitive=is_sensitive_key(name)
+            name,
+            value,
+            scope=scope,
+            origin="script",
+            sensitive=self._manager.redactor.is_sensitive_key(name),
         )
 
     def delete(self, name: str, *, scope: str | Scope | None = None) -> bool:
