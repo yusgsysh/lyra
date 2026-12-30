@@ -10,10 +10,6 @@ requests:
 
   - id: profile
     file: requests/profile.yaml
-    depends_on:
-      - id: login
-        outputs:
-          access_token: access_token
 
   - id: session_start
     file: requests/session_start.yaml

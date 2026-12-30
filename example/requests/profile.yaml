@@ -1,6 +1,6 @@
 version: "1"
 id: profile
-name: Authenticated profile (explicit DAG output mapping)
+name: Authenticated profile (qualified output reference)
 tags:
   - smoke
   - authentication
@@ -10,7 +10,7 @@ request:
   url: "{{base_url}}/bearer"
   auth:
     type: bearer
-    token: "{{access_token}}"
+    token: "{{tasks.login.access_token}}"
   timeout: 15
 
 assertions:

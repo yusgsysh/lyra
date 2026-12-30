@@ -13,7 +13,7 @@ uv run apitest run ./example --workers 10 --report junit --output reports/junit.
 |---|---|---|
 | `health` | smoke, regression | GET, query params, status/json/header/response-time assertions |
 | `login` | smoke, authentication | JSON body, secret variable `{{demo_password}}` from `demo_password` secret alias, extraction `access_token` |
-| `profile` | smoke, authentication | Explicit DAG mapping `token <- login.access_token`, Bearer auth |
+| `profile` | smoke, authentication | Qualified output reference `{{tasks.login.access_token}}` (implicit dependency), Bearer auth |
 | `session_start` | integration | Cookie set through a redirect; chain cookie jar snapshot |
 | `session_check` | integration | Automatic dependency inheritance of cookies |
 | `signed_request` | integration | Python hooks with a normal `from scripts...` import, `ctx.crypto.hmac_sha256`, request mutation, `ctx.data`, `ctx.response`, Python `assert` |
