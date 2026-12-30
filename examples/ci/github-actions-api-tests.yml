@@ -1,0 +1,47 @@
+# Copy to .github/workflows/api-tests.yml in your repository.
+# This workflow runs API tests from a native apitest project in ./api-project.
+name: API Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Validate configuration
+        run: uv run apitest validate ./api-project --env staging
+
+      - name: Run API tests
+        env:
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          uv run apitest run ./api-project \
+            --env staging \
+            --workers 10 \
+            --timeout 600 \
+            --report junit \
+            --output reports/junit.xml
+
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-reports
+          path: reports/
+          if-no-files-found: warn

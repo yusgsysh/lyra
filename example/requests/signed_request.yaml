@@ -1,0 +1,22 @@
+version: "1"
+id: signed_request
+name: HMAC-signed request with Python hooks
+description: Demonstrates pre_request, post_response and test hooks using ctx.crypto.
+tags:
+  - integration
+
+request:
+  method: GET
+  url: "{{base_url}}/headers"
+  timeout: 15
+
+scripts:
+  pre_request: scripts/signing.py
+  post_response: scripts/signing.py
+  test: scripts/signing.py
+
+assertions:
+  - status: 200
+  - json:
+      path: headers.X-Signature
+      exists: true

@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+
+# Generated reports and runtime files
+reports/
+*.report.json
+apitest-junit.xml
+apitest-report.json
+
+# Secrets and local configuration
+.env
+.env.local
+secrets.enc
+!.env.example
+!example/.env
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

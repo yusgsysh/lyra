@@ -1,0 +1,27 @@
+version: "1"
+id: login
+name: Login and extract token
+tags:
+  - smoke
+  - authentication
+
+request:
+  method: POST
+  url: "{{base_url}}/post"
+  body:
+    username: "{{username}}"
+    password: "{{demo_password}}"
+    token: demo-access-token
+  timeout: 15
+
+assertions:
+  - status: 200
+  - json:
+      path: json.username
+      equals: demo
+  - json:
+      path: json.password
+      exists: true
+
+extract:
+  access_token: "$.json.token"

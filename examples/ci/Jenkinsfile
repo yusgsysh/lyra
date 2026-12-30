@@ -1,0 +1,44 @@
+// Declarative pipeline example. Requires uv on the agent (or install it in a setup stage).
+pipeline {
+    agent any
+
+    options {
+        timeout(time: 15, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Install') {
+            steps {
+                sh 'uv sync --frozen'
+            }
+        }
+
+        stage('Validate') {
+            steps {
+                sh 'uv run apitest validate ./api-project --env staging'
+            }
+        }
+
+        stage('API Tests') {
+            steps {
+                withCredentials([string(credentialsId: 'api-secret', variable: 'API_SECRET')]) {
+                    sh '''
+                        uv run apitest run ./api-project \
+                          --env staging \
+                          --workers 10 \
+                          --timeout 600 \
+                          --report junit \
+                          --output reports/junit.xml
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit testResults: 'reports/junit.xml', allowEmptyResults: true
+        }
+    }
+}

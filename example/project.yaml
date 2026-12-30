@@ -1,0 +1,18 @@
+version: "1"
+name: Example API Tests
+description: Self-contained apitest showcase against httpbin.org
+
+settings:
+  timeout: 20
+  retry:
+    attempts: 3
+    delay: 0.5
+    backoff: 2
+  workers: 4
+
+environments:
+  default: development
+
+collections:
+  - name: Core
+    file: collections/core.yaml

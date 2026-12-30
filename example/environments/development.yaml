@@ -1,0 +1,12 @@
+version: "1"
+name: development
+
+variables:
+  base_url: https://httpbin.org
+  username: demo
+  signing_key: demo-signing-key
+
+secrets:
+  demo_password:
+    source: environment
+    key: APITEST_DEMO_PASSWORD

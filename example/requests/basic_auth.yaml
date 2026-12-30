@@ -1,0 +1,20 @@
+version: "1"
+id: basic_auth
+name: Basic auth with secret variable
+tags:
+  - regression
+
+request:
+  method: GET
+  url: "{{base_url}}/basic-auth/demo/demo-pass"
+  auth:
+    type: basic
+    username: "{{username}}"
+    password: "{{demo_password}}"
+  timeout: 15
+
+assertions:
+  - status: 200
+  - json:
+      path: authenticated
+      equals: true

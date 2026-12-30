@@ -1,0 +1,29 @@
+# Copy to .gitlab-ci.yml in your repository (or include it from your pipeline).
+# Define API_SECRET and, if you use secrets.enc, APITEST_SECRETS_PASSPHRASE as
+# masked/protected CI/CD variables in GitLab project settings.
+stages:
+  - test
+
+api-tests:
+  stage: test
+  image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+  timeout: 15m
+  variables:
+    UV_CACHE_DIR: .uv-cache
+  cache:
+    key:
+      files:
+        - uv.lock
+    paths:
+      - .uv-cache
+  script:
+    - uv sync --frozen
+    - uv run apitest validate ./api-project --env staging
+    - uv run apitest run ./api-project --env staging --workers 10 --timeout 600 --report junit --output reports/junit.xml
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    reports:
+      junit: reports/junit.xml
+    expire_in: 1 week

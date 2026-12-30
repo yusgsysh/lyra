@@ -1,0 +1,30 @@
+version: "1"
+name: Core
+
+requests:
+  - id: health
+    file: requests/health.yaml
+
+  - id: login
+    file: requests/login.yaml
+
+  - id: profile
+    file: requests/profile.yaml
+    depends_on:
+      - id: login
+        outputs:
+          access_token: access_token
+
+  - id: session_start
+    file: requests/session_start.yaml
+
+  - id: session_check
+    file: requests/session_check.yaml
+    depends_on:
+      - session_start
+
+  - id: signed_request
+    file: requests/signed_request.yaml
+
+  - id: basic_auth
+    file: requests/basic_auth.yaml

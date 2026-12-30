@@ -1,0 +1,16 @@
+version: "1"
+id: session_check
+name: Check session cookie (DAG cookie inheritance)
+tags:
+  - integration
+
+request:
+  method: GET
+  url: "{{base_url}}/cookies"
+  timeout: 15
+
+assertions:
+  - status: 200
+  - json:
+      path: cookies.session
+      equals: demo-session

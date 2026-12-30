@@ -1,0 +1,24 @@
+version: "1"
+id: health
+name: Service health
+tags:
+  - smoke
+  - regression
+
+request:
+  method: GET
+  url: "{{base_url}}/get"
+  params:
+    source: apitest
+  timeout: 15
+
+assertions:
+  - status: 200
+  - json:
+      path: args.source
+      equals: apitest
+  - header:
+      name: Content-Type
+      contains: application/json
+  - response_time:
+      less_than: 10000

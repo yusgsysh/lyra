@@ -1,0 +1,18 @@
+version: "1"
+id: session_start
+name: Start session (set cookie via redirect)
+tags:
+  - integration
+
+request:
+  method: GET
+  url: "{{base_url}}/cookies/set"
+  params:
+    session: demo-session
+  timeout: 15
+
+assertions:
+  - status: 200
+  - json:
+      path: cookies.session
+      equals: demo-session
