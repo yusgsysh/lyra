@@ -2,8 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-`apitest` 用 YAML 描述 HTTP 接口测试，需要动态逻辑时直接写 Python。它就是个命令行工具：没有界面，
-不带 JavaScript 运行时，也不会替你自动改写 Postman 或 Bruno 里的脚本。
+`apitest` 用 YAML 描述 HTTP 接口测试，需要动态逻辑时直接写 Python。它就是个命令行工具，配置和脚本
+都在项目目录里。
 
 ## 快速开始
 
@@ -186,13 +186,6 @@ uv run apitest secrets list
 - [DAG 调度](docs/scheduler.md)
 - [导入器](docs/importer.md)
 - [CI/CD](docs/ci-cd.md)
-
-## 不做什么
-
-- 没有 GUI 或 TUI。
-- 不内置 JavaScript 运行时。导入时会把 JS 单独拷出来，方便你手工迁移，但不会执行，也不会翻译成 Python。
-- 不支持 HTTP/3、SSE 和 WebSocket，核心也不包含 SM2/SM3/SM4。
-- 声明式断言里的期望值是写死的。需要计算期望值时，用 `test(ctx)`。
 
 ## 开发
 

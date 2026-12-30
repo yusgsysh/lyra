@@ -3,8 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 `apitest` runs HTTP API tests described in YAML, with plain Python for anything dynamic. It's a
-single CLI tool: no GUI, no JavaScript runtime, and no automated translation of Postman or Bruno
-scripts.
+single CLI tool built around YAML and Python.
 
 ## Quick start
 
@@ -190,15 +189,6 @@ terminal output and both report formats. More on variables and secrets in
 - [DAG scheduler](docs/scheduler.md)
 - [Importers](docs/importer.md)
 - [CI/CD](docs/ci-cd.md)
-
-## What it doesn't do
-
-- No GUI or TUI.
-- No JavaScript runtime. Imported JS is copied out for you to port by hand; it is never executed or
-  turned into Python.
-- No HTTP/3, SSE or WebSocket support, and no SM2/SM3/SM4 in the core.
-- Declarative assertion values are static. Use `test(ctx)` when you need to compute an expected
-  value.
 
 ## Development
 
