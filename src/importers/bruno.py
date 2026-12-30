@@ -205,6 +205,138 @@ def _add_multi(mapping: dict[str, Any], key: str, value: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Assertion conversion (shared with the OpenCollection importer)
+# ---------------------------------------------------------------------------
+
+
+def _unquote(value: str) -> str:
+    text = value.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        if text[0] == '"':
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, str):
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+        return text[1:-1]
+    return text
+
+
+def _assertion_value(argument: str) -> Any:
+    text = argument.strip()
+    if not text:
+        return ""
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        return _unquote(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def convert_assertion(lhs: str, operator: str, argument: str) -> dict[str, Any] | str:
+    """Return an assertion dict or an error message."""
+
+    def value_of() -> Any:
+        return _assertion_value(argument)
+
+    def text_of() -> str:
+        return _unquote(argument)
+
+    def match_op(allow_numeric: bool = True) -> tuple[str, Any] | str:
+        if operator in ("eq", "equal", "equals"):
+            return "equals", value_of()
+        if operator in ("neq", "noteq", "notequal", "notequals", "not_equal"):
+            return "not_equals", value_of()
+        if operator in ("contains",):
+            return "contains", value_of()
+        if operator in ("matches",):
+            return "matches", text_of()
+        if operator in ("startswith", "starts_with"):
+            return "matches", "^" + re.escape(text_of())
+        if operator in ("endswith", "ends_with"):
+            return "matches", re.escape(text_of()) + "$"
+        if operator in ("isdefined", "is_defined"):
+            return "exists", True
+        if operator in ("isundefined", "is_undefined"):
+            return "exists", False
+        if operator in ("isnull", "is_null"):
+            return "equals", None
+        if operator in ("isnotnull", "is_not_null"):
+            return "not_equals", None
+        if operator in ("isnumber", "is_number"):
+            return "type", "number"
+        if operator in ("isstring", "is_string"):
+            return "type", "string"
+        if operator in ("isboolean", "is_boolean"):
+            return "type", "boolean"
+        if operator in ("isarray", "is_array"):
+            return "type", "array"
+        if operator in ("isobject", "is_object"):
+            return "type", "object"
+        if operator == "in":
+            parsed = value_of()
+            return ("in", parsed if isinstance(parsed, list) else [parsed])
+        if allow_numeric and operator in ("gt", "gte", "lt", "lte"):
+            parsed = value_of()
+            if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
+                return f"operator {operator!r} requires a numeric argument"
+            return operator, parsed
+        return f"operator {operator!r} is not supported"
+
+    if lhs == "res.status":
+        parsed = value_of()
+        if operator not in ("eq", "equal", "equals"):
+            return f"status assertion only supports 'eq' (got {operator!r})"
+        if isinstance(parsed, bool) or not isinstance(parsed, int) or not (100 <= parsed <= 599):
+            return "status value must be an HTTP status integer"
+        return {"status": parsed}
+
+    if lhs.startswith("res.headers.") or lhs.startswith("res.headers["):
+        name = lhs[len("res.headers"):]
+        if name.startswith("."):
+            name = name[1:]
+        elif name.startswith("["):
+            name = _unquote(name[1:-1]) if name.endswith("]") else name
+        name = name.strip()
+        if not name:
+            return "missing header name"
+        mapped = match_op(allow_numeric=False)
+        if isinstance(mapped, str):
+            return mapped
+        key, expected = mapped
+        return {"header": {"name": name, key: expected}}
+
+    if lhs == "res.body" or lhs.startswith("res.body.") or lhs.startswith("res.body["):
+        path = lhs[len("res.body"):]
+        if path.startswith("."):
+            path = path[1:]
+        if not path:
+            path = "$"
+        mapped = match_op()
+        if isinstance(mapped, str):
+            return mapped
+        key, expected = mapped
+        return {"json": {"path": path, key: expected}}
+
+    if lhs in ("res.responseTime", "res.response_time"):
+        parsed = value_of()
+        if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
+            return "response time assertion requires a numeric millisecond value"
+        if operator in ("lt", "lte"):
+            if parsed <= 0:
+                return "less_than bound must be positive"
+            return {"response_time": {"less_than": parsed}}
+        if operator in ("gt", "gte"):
+            if parsed < 0:
+                return "greater_than bound must be non-negative"
+            return {"response_time": {"greater_than": parsed}}
+        return f"operator {operator!r} is not supported for response time"
+    return f"unsupported assertion target {lhs!r}"
+
+
+# ---------------------------------------------------------------------------
 # Import state
 # ---------------------------------------------------------------------------
 
@@ -237,10 +369,20 @@ class BrunoImporter(BaseImporter):
         root = Path(source).resolve()
         if not root.is_dir():
             raise ImportFailedError(f"Bruno source is not a directory: {source}")
+        from lyra.importers.opencollection import (
+            OpenCollectionImporter,
+            find_opencollection_config,
+        )
+
+        if find_opencollection_config(root) is not None:
+            return OpenCollectionImporter().import_project(
+                root, project_name=project_name
+            )
         config_path = root / "bruno.json"
         if not config_path.is_file():
             raise ImportFailedError(
-                f"Not a Bruno collection: {config_path} was not found"
+                f"Not a Bruno collection: {config_path} was not found "
+                "(open an OpenCollection with opencollection.yml/.yaml)"
             )
         try:
             bruno_config = json.loads(reject_unsupported_encoding(config_path))
@@ -1050,7 +1192,7 @@ class BrunoImporter(BaseImporter):
                 continue
             operator = parts[0].lower()
             argument = parts[1].strip() if len(parts) > 1 else ""
-            assertion = self._convert_assertion(lhs, operator, argument)
+            assertion = convert_assertion(lhs, operator, argument)
             if isinstance(assertion, str):
                 report.add(
                     MigrationStatus.UNSUPPORTED,
@@ -1073,132 +1215,6 @@ class BrunoImporter(BaseImporter):
                 continue
             assertions.append(assertion)
         return assertions
-
-    @staticmethod
-    def _unquote(value: str) -> str:
-        text = value.strip()
-        if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
-            if text[0] == '"':
-                try:
-                    parsed = json.loads(text)
-                    if isinstance(parsed, str):
-                        return parsed
-                except json.JSONDecodeError:
-                    pass
-            return text[1:-1]
-        return text
-
-    @classmethod
-    def _value(cls, argument: str) -> Any:
-        text = argument.strip()
-        if not text:
-            return ""
-        if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
-            return cls._unquote(text)
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return text
-
-    def _convert_assertion(self, lhs: str, operator: str, argument: str) -> dict[str, Any] | str:
-        """Return an assertion dict or an error message."""
-
-        def value_of() -> Any:
-            return self._value(argument)
-
-        def text_of() -> str:
-            return self._unquote(argument)
-
-        def match_op(allow_numeric: bool = True) -> tuple[str, Any] | str:
-            if operator in ("eq", "equal", "equals"):
-                return "equals", value_of()
-            if operator in ("neq", "noteq", "notequal", "notequals", "not_equal"):
-                return "not_equals", value_of()
-            if operator in ("contains",):
-                return "contains", value_of()
-            if operator in ("matches",):
-                return "matches", text_of()
-            if operator in ("startswith", "starts_with"):
-                return "matches", "^" + re.escape(text_of())
-            if operator in ("endswith", "ends_with"):
-                return "matches", re.escape(text_of()) + "$"
-            if operator in ("isdefined", "is_defined"):
-                return "exists", True
-            if operator in ("isundefined", "is_undefined"):
-                return "exists", False
-            if operator in ("isnull", "is_null"):
-                return "equals", None
-            if operator in ("isnotnull", "is_not_null"):
-                return "not_equals", None
-            if operator in ("isnumber", "is_number"):
-                return "type", "number"
-            if operator in ("isstring", "is_string"):
-                return "type", "string"
-            if operator in ("isboolean", "is_boolean"):
-                return "type", "boolean"
-            if operator in ("isarray", "is_array"):
-                return "type", "array"
-            if operator in ("isobject", "is_object"):
-                return "type", "object"
-            if operator == "in":
-                parsed = value_of()
-                return ("in", parsed if isinstance(parsed, list) else [parsed])
-            if allow_numeric and operator in ("gt", "gte", "lt", "lte"):
-                parsed = value_of()
-                if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
-                    return f"operator {operator!r} requires a numeric argument"
-                return operator, parsed
-            return f"operator {operator!r} is not supported"
-
-        if lhs == "res.status":
-            parsed = value_of()
-            if operator not in ("eq", "equal", "equals"):
-                return f"status assertion only supports 'eq' (got {operator!r})"
-            if isinstance(parsed, bool) or not isinstance(parsed, int) or not (100 <= parsed <= 599):
-                return "status value must be an HTTP status integer"
-            return {"status": parsed}
-
-        if lhs.startswith("res.headers.") or lhs.startswith("res.headers["):
-            name = lhs[len("res.headers"):]
-            if name.startswith("."):
-                name = name[1:]
-            elif name.startswith("["):
-                name = self._unquote(name[1:-1]) if name.endswith("]") else name
-            name = name.strip()
-            if not name:
-                return "missing header name"
-            mapped = match_op(allow_numeric=False)
-            if isinstance(mapped, str):
-                return mapped
-            key, expected = mapped
-            return {"header": {"name": name, key: expected}}
-
-        if lhs == "res.body" or lhs.startswith("res.body.") or lhs.startswith("res.body["):
-            path = lhs[len("res.body"):]
-            if path.startswith("."):
-                path = path[1:]
-            if not path:
-                path = "$"
-            mapped = match_op()
-            if isinstance(mapped, str):
-                return mapped
-            key, expected = mapped
-            return {"json": {"path": path, key: expected}}
-
-        if lhs in ("res.responseTime", "res.response_time"):
-            parsed = value_of()
-            if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
-                return "response time assertion requires a numeric millisecond value"
-            if operator in ("lt", "lte"):
-                if parsed <= 0:
-                    return "less_than bound must be positive"
-                return {"response_time": {"less_than": parsed}}
-            if operator in ("gt", "gte"):
-                if parsed < 0:
-                    return "greater_than bound must be non-negative"
-                return {"response_time": {"greater_than": parsed}}
-            return f"operator {operator!r} is not supported for response time"
-        return f"unsupported assertion target {lhs!r}"
 
     # -- scripts ----------------------------------------------------------
 

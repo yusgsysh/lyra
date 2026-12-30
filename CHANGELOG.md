@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Bruno OpenCollection (YAML: `opencollection.yml`, `folder.yml`, `.yml` requests/environments)
+  import support through `lyra import opencollection` and auto-detection in `lyra import bruno`.
 - `ignore_ssl_errors` project/request setting (default `false`) as an explicit switch to skip
   TLS certificate verification, mapped onto `verify_tls`.
 
@@ -37,7 +39,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 - Native YAML project format (`version: "1"`) with strict Pydantic schemas, duplicate-key
   detection, frozen configuration, clear validation errors and `lyra validate`.
-- CLI (`lyra`): `init`, `validate`, `list`, `run`, `import bruno`, `import postman`, and
+- CLI (`lyra`): `init`, `validate`, `list`, `run`, `import bruno`, `import opencollection`, `import postman`, and
   `secrets init|set|list|delete`.
 - Five-scope variable system (`request > runtime > collection > environment > global`) with
   `{{variable}}` interpolation, nested resolution, cycle/undefined detection, origin tracking,

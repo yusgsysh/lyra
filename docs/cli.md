@@ -211,10 +211,13 @@ prints `Failed to decrypt secrets file ...: invalid passphrase or corrupted file
 
 ```text
 lyra import bruno SOURCE --output, -o OUT [--name NAME]
+lyra import opencollection SOURCE --output, -o OUT [--name NAME]
 lyra import postman COLLECTION --output, -o OUT [-e ENV_JSON ...] [--name NAME]
 ```
 
-Bruno `SOURCE` is a directory containing `bruno.json`. Postman `COLLECTION` is a v2.1 JSON file;
+Bruno `SOURCE` is a directory containing `bruno.json` or `opencollection.yml`/`.yaml` (a Bruno
+OpenCollection); `lyra import opencollection SOURCE` imports an OpenCollection directly.
+Postman `COLLECTION` is a v2.1 JSON file;
 `-e/--environment` is repeatable. `OUT` must be new or empty. The command exits `0` after writing
 the project and migration report; check `OUT/migration/MIGRATION.md` and run `lyra validate`.
 See [importer.md](importer.md).

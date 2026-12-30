@@ -558,6 +558,60 @@ def test_import_cli_bruno_and_postman(tmp_path: Path) -> None:
     assert missing.exit_code == 1 and "not found" in missing.output
 
 
+def test_import_cli_opencollection(tmp_path: Path) -> None:
+    src = tmp_path / "open-collection"
+    (src / "environments").mkdir(parents=True)
+    (src / "environments" / "Development.yml").write_text(
+        "name: Development\nvariables:\n  - name: base_url\n    value: http://example.test\n",
+        encoding="utf-8",
+    )
+    (src / "opencollection.yml").write_text(
+        'opencollection: "1.0.0"\ninfo:\n  name: CLI OpenCollection\n',
+        encoding="utf-8",
+    )
+    (src / "api").mkdir()
+    (src / "api" / "folder.yml").write_text(
+        "info:\n  name: API\n  type: folder\n", encoding="utf-8"
+    )
+    (src / "api" / "ping.yml").write_text(
+        """
+info:
+  name: Ping
+  type: http
+  seq: 1
+  tags: [smoke]
+http:
+  method: GET
+  url: "{{base_url}}/ping"
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |
+        test("ok", () => {});
+""",
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "oc-out"
+    res = invoke("import", "bruno", src, "-o", out)
+    assert res.exit_code == 0, res.output
+    assert "Migration summary" in res.output
+    assert (out / "project.yaml").is_file()
+    assert (out / "environments" / "development.yaml").is_file()
+    assert (out / "migration" / "scripts" / "api-ping.test.js").is_file()
+    assert invoke("validate", out).exit_code == 0
+
+    out2 = tmp_path / "oc-out-2"
+    res2 = invoke("import", "opencollection", src, "-o", out2, "--name", "Override")
+    assert res2.exit_code == 0, res2.output
+    assert "Override" in (out2 / "project.yaml").read_text(encoding="utf-8")
+    assert invoke("validate", out2).exit_code == 0
+
+
 def test_run_standalone_request_file_outside_project(http_project, tmp_path: Path, api_server) -> None:
     solo_dir = tmp_path / "solo"
     solo_dir.mkdir()

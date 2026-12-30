@@ -36,7 +36,8 @@ uv run lyra run example/requests/health.yaml
 | `lyra validate PATH [-e ENV]` | Check config, files, environments and dependencies |
 | `lyra list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | List requests, tags and dependencies |
 | `lyra run PATH ...` | Run a project or a single request YAML |
-| `lyra import bruno SRC -o OUT` | Convert a Bruno collection |
+| `lyra import bruno SRC -o OUT` | Convert a Bruno collection (`bruno.json` or OpenCollection YAML) |
+| `lyra import opencollection SRC -o OUT` | Convert a Bruno OpenCollection (YAML) collection |
 | `lyra import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert a Postman v2.1 collection |
 | `lyra secrets init\|set\|list\|delete` | Manage `secrets.enc` |
 

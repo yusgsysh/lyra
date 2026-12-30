@@ -5,6 +5,7 @@ project; the runtime never reads Bruno or Postman files.
 
 ```bash
 uv run lyra import bruno ./bruno-project -o ./api-project
+lyra import opencollection ./open-collection -o ./api-project   # or: lyra import bruno ./open-collection
 uv run lyra import postman collection.json -o ./api-project
 uv run lyra import postman collection.json -o ./api-project -e staging.postman_environment.json
 uv run lyra validate ./api-project
@@ -106,6 +107,50 @@ become `type`. Anything else, or anything that fails native schema validation, g
 Bruno has no standard dependency field. `depends_on` is read only from the explicit metadata or
 block described above. Target references can be a generated task ID, a relative `.bru` path with or
 without `.bru`, or a unique file stem. Folder order and `seq` don't imply dependencies.
+
+## OpenCollection (Bruno YAML)
+
+OpenCollection is Bruno's YAML collection format: `opencollection.yml` at the collection root,
+`folder.yml` in folders, and `.yml` request/environment files. `lyra import opencollection DIR`
+imports it directly; `lyra import bruno DIR` auto-detects it as well.
+
+| OpenCollection | Native YAML |
+|---|---|
+| `info.name` | Project `name` (`--name` overrides) |
+| Top-level folders | One collection per folder, named from `folder.yml` `info.name` or the directory; root-level requests go in `Root` |
+| Request path | Task/request ID from the slugified relative path (`Auth/Login.yml` -> `auth-login`); clashes get numeric suffixes |
+| `info.name`, `info.tags`, `info.seq`, `info.description` / `docs` | Request `name`, `tags`, order, `description` |
+| `http.method` / `http.url` (`graphql.method` / `graphql.url`) | `request.method` and `request.url`; GraphQL requests also work |
+| `http.params` (`type: query`) | `request.params`; duplicates become lists; disabled entries skipped with `partial` |
+| `http.params` (`type: path`) | Enabled values substituted into the URL; skipped disabled entries reported; remaining `:name` segments become `{{name}}` with `partial` |
+| Request/collection/folder `headers` (collection and folder use `request.headers`) | `request.headers`; folder and collection headers are inherited, request values override case-insensitively; disabled entries skipped with `partial` |
+| `http.body` `type: json` | `request.body.json`; invalid JSON stays as `raw` with `content_type: application/json` and `partial` |
+| `http.body` `type: text` / `xml` | `body.raw` with `text/plain` / `application/xml` |
+| `http.body` `type: form-urlencoded` | `body.form`; duplicates become lists; disabled fields skipped with `partial` |
+| `http.body` `type: multipart-form` | `body.multipart`; file parts become `{file: ...}` (with optional `content_type`) |
+| `http.body` `type: file` | `body.file`; the selected/first file variant is used |
+| `http.body` `type: sparql` | Extracted to an artifact and marked `unsupported`; body omitted |
+| `graphql.body` `{query, variables}` | `body.json: {query, variables}`; invalid variables JSON becomes `{}` with `partial` |
+| `http.auth` / `graphql.auth` (`basic`, `bearer`, `apikey`) | Matching `request.auth`; API key `placement` maps to header or query; `inherit` uses parent auth; `none` overrides inherited auth |
+| Other auth (`digest`, `oauth1`, `oauth2`, `awsv4`, `ntlm`, ...) | `unsupported`, auth omitted |
+| Collection/folder `request.auth` | Used when the request has no explicit auth |
+| Collection/folder `request.variables`, `runtime.variables` | Variables on the request; request values override inherited ones; typed values are preserved; disabled entries skipped with `partial` |
+| `runtime.assertions` | Converted with the same operator mapping as `.bru` assertions; disabled entries skipped with `partial`; unsupported lines reported |
+| `runtime.scripts` / collection/folder `request.scripts` | Extracted JS under `migration/scripts/<prefix>.<hook>.js` with `manual`; `before-request`/`after-response`/`tests` map to `pre_request`/`post_response`/`test` |
+| `settings.followRedirects` / `settings.timeout` (ms) | `request.follow_redirects` / `request.timeout` (seconds); other settings are reported `unsupported` |
+| Unknown fields / runtime actions / inline `items` | Reported `unsupported` |
+
+Environments live in `environments/*.yml` (or inline `config.environments`) and become
+`environments/<slug>.yaml`. Scalar and typed values (`{type, data}`) are converted to native YAML
+types. `secret: true` entries become `secrets: {name: {source: environment, key: name}}`; their
+values are never copied and a `manual` item explains how to provide them. `disabled: true` entries
+are skipped with `partial`. `extends` inheritance is not resolved (reported `partial`). The default
+environment comes from `extensions.bruno.presets.defaultEnvironment` when present, otherwise
+`development` if present, otherwise the first environment.
+
+Multiple body variants (lists with `selected`) import only the selected or first variant and report
+`partial`. Nested directories that contain their own `opencollection.yml` are reported
+`unsupported` and skipped; import them separately.
 
 ## Postman
 

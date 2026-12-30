@@ -41,6 +41,7 @@ from lyra.importers.base import (
     write_imported_project,
 )
 from lyra.importers.bruno import BrunoImporter
+from lyra.importers.opencollection import OpenCollectionImporter
 from lyra.importers.postman import PostmanImporter
 from lyra.reporting.html import HtmlReporter
 from lyra.reporting.json import JsonReporter
@@ -59,7 +60,7 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
 )
 import_app = typer.Typer(
-    help="Import Bruno or Postman collections into native YAML projects.",
+    help="Import Bruno, OpenCollection or Postman collections into native YAML projects.",
     no_args_is_help=True,
 )
 secrets_app = typer.Typer(
@@ -466,7 +467,10 @@ def _print_import_summary(output: Path, result) -> None:
 
 @import_app.command("bruno")
 def import_bruno(
-    source: Path = typer.Argument(..., help="Bruno collection directory (contains bruno.json)."),
+    source: Path = typer.Argument(
+        ...,
+        help="Bruno collection directory (bruno.json or opencollection.yml/.yaml).",
+    ),
     output: Path = typer.Option(..., "--output", "-o", help="Output directory for the YAML project."),
     name: Optional[str] = typer.Option(None, "--name", help="Override the project name."),
 ) -> None:
@@ -474,6 +478,27 @@ def import_bruno(
 
     try:
         result = BrunoImporter().import_project(source, project_name=name)
+        written = write_imported_project(output, result)
+    except LyraError as exc:
+        _echo_error(exc.message)
+        raise typer.Exit(code=1) from exc
+    _print_import_summary(written, result)
+    raise typer.Exit(code=0)
+
+
+@import_app.command("opencollection")
+def import_opencollection(
+    source: Path = typer.Argument(
+        ...,
+        help="OpenCollection directory (contains opencollection.yml or .yaml).",
+    ),
+    output: Path = typer.Option(..., "--output", "-o", help="Output directory for the YAML project."),
+    name: Optional[str] = typer.Option(None, "--name", help="Override the project name."),
+) -> None:
+    """Import a Bruno OpenCollection (YAML) collection."""
+
+    try:
+        result = OpenCollectionImporter().import_project(source, project_name=name)
         written = write_imported_project(output, result)
     except LyraError as exc:
         _echo_error(exc.message)

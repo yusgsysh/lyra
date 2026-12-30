@@ -35,7 +35,8 @@ uv run lyra run example/requests/health.yaml
 | `lyra validate PATH [-e ENV]` | 检查配置、文件、环境和依赖 |
 | `lyra list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | 列出请求、标签和依赖 |
 | `lyra run PATH ...` | 运行项目或单个请求 YAML |
-| `lyra import bruno SRC -o OUT` | 转换 Bruno collection |
+| `lyra import bruno SRC -o OUT` | 转换 Bruno collection（`bruno.json` 或 OpenCollection YAML） |
+| `lyra import opencollection SRC -o OUT` | 转换 Bruno OpenCollection（YAML）collection |
 | `lyra import postman COLLECTION -o OUT [-e ENV.json ...]` | 转换 Postman v2.1 collection |
 | `lyra secrets init\|set\|list\|delete` | 管理 `secrets.enc` |
 

@@ -783,3 +783,297 @@ def test_import_result_finalize_and_migration_report_api() -> None:
     data = json.loads(result.files["migration/migration.json"])
     assert data["summary"] == {"converted": 1, "partial": 1, "unsupported": 1, "manual": 2, "total": 5}
     assert "a.js" in result.files["migration/MIGRATION.md"]
+
+
+# ---------------------------------------------------------------------------
+# OpenCollection fixtures
+# ---------------------------------------------------------------------------
+
+
+def make_opencollection(root: Path) -> Path:
+    src = root / "oc-src"
+    (src / "environments").mkdir(parents=True)
+    write(
+        src / "opencollection.yml",
+        """
+opencollection: "1.0.0"
+info:
+  name: OC API
+  description: OpenCollection project
+request:
+  headers:
+    - name: X-Root
+      value: root
+    - name: X-Off
+      value: nope
+      disabled: true
+  variables:
+    - name: root_var
+      value: root-value
+  auth:
+    type: bearer
+    token: "{{token}}"
+  scripts:
+    - type: before-request
+      code: |
+        console.log("collection pre");
+extensions:
+  bruno:
+    presets:
+      defaultEnvironment: Development
+""",
+    )
+    write(
+        src / "environments" / "Development.yml",
+        """
+name: Development
+variables:
+  - name: base_url
+    value: http://localhost:3000
+  - name: username
+    value: demo
+  - name: count
+    value:
+      type: number
+      data: "3"
+  - name: flag
+    value:
+      type: boolean
+      data: "true"
+  - name: "off"
+    value: x
+    disabled: true
+  - secret: true
+    name: api_key
+""",
+    )
+    write(
+        src / "Auth" / "folder.yml",
+        """
+info:
+  name: Auth Folder
+  type: folder
+  seq: 1
+request:
+  headers:
+    - name: X-Folder
+      value: folder
+  auth:
+    type: bearer
+    token: "{{token}}"
+""",
+    )
+    write(
+        src / "Auth" / "Login.yml",
+        """
+info:
+  name: Login
+  type: http
+  seq: 1
+  tags: [Smoke, auth]
+  description: Login description
+http:
+  method: POST
+  url: "{{base_url}}/users/:id"
+  params:
+    - name: id
+      value: "42"
+      type: path
+    - name: debug
+      value: "true"
+      type: query
+    - name: "off"
+      value: x
+      type: query
+      disabled: true
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: X-Disabled
+      value: y
+      disabled: true
+  body:
+    type: json
+    data: |
+      {"username": "{{username}}"}
+  auth: inherit
+runtime:
+  variables:
+    - name: from_runtime
+      value: runtime-value
+  scripts:
+    - type: before-request
+      code: |
+        bru.setVar("x", 1);
+    - type: tests
+      code: |
+        test("ok", () => {});
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.name
+      operator: isString
+    - expression: res.body.count
+      operator: gt
+      value: "2"
+    - expression: res.body.off
+      operator: eq
+      value: x
+      disabled: true
+settings:
+  encodeUrl: true
+  timeout: 0
+""",
+    )
+    write(
+        src / "Health.yml",
+        """
+info:
+  name: Health
+  type: http
+  seq: 2
+http:
+  method: GET
+  url: "{{base_url}}/health"
+  auth:
+    type: none
+""",
+    )
+    write(
+        src / "Graph.yml",
+        """
+info:
+  name: Graph
+  type: graphql
+  seq: 3
+graphql:
+  method: POST
+  url: "{{base_url}}/graphql"
+  body:
+    query: "query { users { id } }"
+    variables: '{"limit": 5}'
+""",
+    )
+    write(
+        src / "Digest.yml",
+        """
+info:
+  name: Digest
+  type: http
+  seq: 4
+http:
+  method: POST
+  url: "{{base_url}}/digest"
+  auth:
+    type: digest
+""",
+    )
+    return src
+
+
+def test_opencollection_import_full(tmp_path: Path) -> None:
+    src = make_opencollection(tmp_path)
+    result = BrunoImporter().import_project(src)
+    out = tmp_path / "out"
+    write_imported_project(out, result)
+    summary = validate_project(out)
+    assert summary.requests == 4
+    assert summary.collections == 2
+    assert summary.environments == ["development"]
+    assert summary.environment == "development"
+
+    project = read_yaml(out / "project.yaml")
+    assert project["name"] == "OC API"
+    assert project["description"] == "OpenCollection project"
+    auth_collection = read_yaml(out / "collections" / "auth.yaml")
+    assert auth_collection["name"] == "Auth Folder"
+    assert [r["id"] for r in auth_collection["requests"]] == ["auth-login"]
+    root_collection = read_yaml(out / "collections" / "root.yaml")
+    assert [r["id"] for r in root_collection["requests"]] == ["health", "graph", "digest"]
+
+    login = read_yaml(out / "requests" / "auth-login.yaml")
+    assert login["tags"] == ["smoke", "auth"]
+    assert login["description"] == "Login description"
+    assert login["variables"] == {
+        "root_var": "root-value",
+        "from_runtime": "runtime-value",
+    }
+    spec = login["request"]
+    assert spec["method"] == "POST"
+    assert spec["url"] == "{{base_url}}/users/42"
+    assert spec["params"] == {"debug": "true"}
+    assert spec["headers"] == {
+        "X-Root": "root",
+        "X-Folder": "folder",
+        "Content-Type": "application/json",
+    }
+    assert spec["body"] == {"json": {"username": "{{username}}"}}
+    assert spec["auth"] == {"type": "bearer", "token": "{{token}}"}
+    kinds = [next(iter(a)) for a in login["assertions"]]
+    assert kinds == ["status", "json", "json"]
+    assert login["assertions"][1] == {"json": {"path": "name", "type": "string"}}
+    assert login["assertions"][2] == {"json": {"path": "count", "gt": 2}}
+    assert "scripts" not in login
+
+    health = read_yaml(out / "requests" / "health.yaml")
+    assert "auth" not in health["request"]
+
+    graph = read_yaml(out / "requests" / "graph.yaml")
+    assert graph["request"]["method"] == "POST"
+    assert graph["request"]["body"] == {
+        "json": {"query": "query { users { id } }", "variables": {"limit": 5}}
+    }
+    # A request without explicit auth inherits the collection auth.
+    assert graph["request"]["auth"] == {"type": "bearer", "token": "{{token}}"}
+
+    digest = read_yaml(out / "requests" / "digest.yaml")
+    assert "auth" not in digest["request"]
+
+    env = read_yaml(out / "environments" / "development.yaml")
+    assert env["variables"] == {
+        "base_url": "http://localhost:3000",
+        "username": "demo",
+        "count": 3,
+        "flag": True,
+    }
+    assert env["secrets"] == {"api_key": {"source": "environment", "key": "api_key"}}
+
+    scripts_dir = out / "migration" / "scripts"
+    assert "collection pre" in (scripts_dir / "collection.pre_request.js").read_text()
+    assert 'bru.setVar("x", 1);' in (scripts_dir / "auth-login.pre_request.js").read_text()
+    assert "expect" not in (scripts_dir / "auth-login.test.js").read_text()
+    assert 'test("ok"' in (scripts_dir / "auth-login.test.js").read_text()
+    assert not (out / "scripts").exists()
+
+    manifest = json.loads((out / "migration" / "migration.json").read_text())
+    assert manifest["source"] == {"format": "opencollection", "name": "OC API"}
+    messages = " ".join(item["message"] for item in manifest["items"])
+    assert "digest" in messages
+    assert "Disabled header 'X-Off'" in messages
+    assert "Disabled query parameter 'off'" in messages
+    assert "Disabled assertion 4" in messages
+    assert "secret" in messages.lower()
+
+
+def test_opencollection_detection_and_errors(tmp_path: Path) -> None:
+    src = make_opencollection(tmp_path)
+    # BrunoImporter auto-detects OpenCollection collections.
+    result = BrunoImporter().import_project(src, project_name="Override")
+    assert result.project_name == "Override"
+    out = tmp_path / "override-out"
+    write_imported_project(out, result)
+    assert validate_project(out).name == "Override"
+
+    # OpenCollectionImporter rejects a directory with the wrong format.
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    with pytest.raises(ImportFailedError, match="Not an OpenCollection"):
+        from lyra.importers.opencollection import OpenCollectionImporter
+
+        OpenCollectionImporter().import_project(plain)
+
+    # A classic Bruno collection still goes through the .bru importer.
+    bru = make_bruno(tmp_path)
+    bru_result = BrunoImporter().import_project(bru)
+    assert bru_result.migration.source_format == "bruno"
