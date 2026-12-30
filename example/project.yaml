@@ -9,6 +9,9 @@ settings:
     delay: 0.5
     backoff: 2
   workers: 4
+  # Default false: keep TLS certificate verification enabled.
+  # Set true to ignore SSL/TLS certificate errors (e.g. self-signed test servers).
+  ignore_ssl_errors: false
 
 environments:
   default: development
