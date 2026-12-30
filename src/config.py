@@ -103,6 +103,26 @@ def _reject_bool_max_upload(value: Any) -> Any:
     return value
 
 
+def _normalize_ssl_options(data: Any) -> Any:
+    """Map the ``ignore_ssl_errors`` switch onto the canonical ``verify_tls`` field."""
+
+    if not isinstance(data, Mapping) or "ignore_ssl_errors" not in data:
+        return data
+    ignore = data["ignore_ssl_errors"]
+    if ignore is None:
+        return data
+    if not isinstance(ignore, bool):
+        raise ValueError("ignore_ssl_errors must be a boolean")
+    verify = data.get("verify_tls")
+    if ignore and verify not in (None, False):
+        raise ValueError("ignore_ssl_errors cannot be combined with verify_tls")
+    if not ignore and verify not in (None, True):
+        raise ValueError("ignore_ssl_errors cannot be combined with verify_tls")
+    result = dict(data)
+    result["verify_tls"] = not ignore
+    return result
+
+
 def _normalize_sensitive_fields(value: list[str]) -> list[str]:
     result: list[str] = []
     for item in value:
@@ -119,6 +139,7 @@ class Settings(StrictModel):
     retry: RetryConfig = Field(default_factory=RetryConfig)
     follow_redirects: bool = True
     verify_tls: bool | str = True
+    ignore_ssl_errors: bool = False
     proxy: str | None = None
     trust_env: bool = False
     max_upload_bytes: int | None = Field(default=100 * 1024 * 1024, ge=1)
@@ -130,6 +151,11 @@ class Settings(StrictModel):
     _validate_max_upload = field_validator("max_upload_bytes", mode="before")(
         _reject_bool_max_upload
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_ssl(cls, value: Any) -> Any:
+        return _normalize_ssl_options(value)
 
 
 # ---------------------------------------------------------------------------
@@ -478,6 +504,7 @@ class HttpRequestSpec(StrictModel):
     retry: RetryConfig | None = None
     follow_redirects: bool | None = None
     verify_tls: bool | str | None = None
+    ignore_ssl_errors: bool | None = None
     proxy: str | None = None
     trust_env: bool | None = None
     max_upload_bytes: int | None = Field(default=None, ge=1)
@@ -487,6 +514,11 @@ class HttpRequestSpec(StrictModel):
     _validate_max_upload = field_validator("max_upload_bytes", mode="before")(
         _reject_bool_max_upload
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_ssl(cls, value: Any) -> Any:
+        return _normalize_ssl_options(value)
 
     @field_validator("method", mode="before")
     @classmethod

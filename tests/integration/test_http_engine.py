@@ -398,6 +398,35 @@ def test_invalid_tls_ca_path_is_config_error(project_factory, api_server, run_pr
     assert "CA bundle" in task.errors[0].message
 
 
+def test_ignore_ssl_errors_skips_tls_verification(project_factory, tls_api_server, run_project) -> None:
+    base = tls_api_server.base_url
+    docs = [http_request("tls_req", url="{{base_url}}/json", assertions=[{"status": 200}])]
+
+    root = build_project(project_factory, base, docs)
+    result, _r, _s = run_project(root)
+    task = by_id(result)["tls_req"]
+    assert task.status is TaskStatus.FAILED
+    assert task.errors and "TLS connection error" in task.errors[0].message
+
+    root = build_project(project_factory, base, docs, settings={"ignore_ssl_errors": True})
+    result, _r, _s = run_project(root)
+    task = by_id(result)["tls_req"]
+    assert task.status is TaskStatus.PASSED
+
+    insecure_docs = [
+        http_request(
+            "tls_req",
+            url="{{base_url}}/json",
+            request_extra={"ignore_ssl_errors": True},
+            assertions=[{"status": 200}],
+        )
+    ]
+    root = build_project(project_factory, base, insecure_docs)
+    result, _r, _s = run_project(root)
+    task = by_id(result)["tls_req"]
+    assert task.status is TaskStatus.PASSED
+
+
 def test_http_proxy_option_routes_request_through_proxy(project_factory, api_server, run_project) -> None:
     base = api_server.base_url
     docs = [

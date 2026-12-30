@@ -123,6 +123,51 @@ def test_assertions_schema_requires_exactly_one_operator() -> None:
         RequestConfig.model_validate(_request(assertions=[{"json": {"path": "a", "matches": "["}}]))
 
 
+def test_ignore_ssl_errors_defaults_off_and_maps_to_verify_tls() -> None:
+    settings = Settings()
+    assert settings.ignore_ssl_errors is False
+    assert settings.verify_tls is True
+
+    insecure = Settings.model_validate({"ignore_ssl_errors": True})
+    assert insecure.ignore_ssl_errors is True
+    assert insecure.verify_tls is False
+
+    with pytest.raises(Exception, match="cannot be combined"):
+        Settings.model_validate({"ignore_ssl_errors": True, "verify_tls": True})
+    with pytest.raises(Exception, match="cannot be combined"):
+        Settings.model_validate({"ignore_ssl_errors": False, "verify_tls": False})
+    with pytest.raises(Exception, match="must be a boolean"):
+        Settings.model_validate({"ignore_ssl_errors": "yes"})
+
+    inherited = RequestConfig.model_validate(_request())
+    assert inherited.request.ignore_ssl_errors is None
+    assert inherited.request.verify_tls is None
+
+    request = RequestConfig.model_validate(
+        _request(request={"method": "GET", "url": "https://example.test", "ignore_ssl_errors": True})
+    )
+    assert request.request.ignore_ssl_errors is True
+    assert request.request.verify_tls is False
+
+    enforced = RequestConfig.model_validate(
+        _request(request={"method": "GET", "url": "https://example.test", "ignore_ssl_errors": False})
+    )
+    assert enforced.request.ignore_ssl_errors is False
+    assert enforced.request.verify_tls is True
+
+    with pytest.raises(Exception, match="cannot be combined"):
+        RequestConfig.model_validate(
+            _request(
+                request={
+                    "method": "GET",
+                    "url": "https://example.test",
+                    "ignore_ssl_errors": True,
+                    "verify_tls": "certs/ca.pem",
+                }
+            )
+        )
+
+
 def test_config_is_frozen() -> None:
     cfg = RequestConfig.model_validate(_request())
     with pytest.raises(Exception):

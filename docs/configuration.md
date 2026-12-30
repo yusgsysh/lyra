@@ -30,6 +30,7 @@ settings:
     retry_non_idempotent: false  # POST/PATCH not retried by default
   follow_redirects: true
   verify_tls: true               # bool or CA bundle path
+  ignore_ssl_errors: false       # true skips TLS verification (default off)
   proxy: null                    # e.g. "http://proxy.example.test:8080"
   trust_env: false               # false ignores HTTP(S)_PROXY/NO_PROXY/CA env vars
   max_upload_bytes: 104857600    # file upload cap (null disables); per-request override
@@ -65,6 +66,9 @@ collections:
 - A request `retry` replaces the whole retry block. Delay is
   `delay * backoff ** (failed_attempt - 1)`, capped by `max_delay`.
 - `verify_tls: false` skips verification; a string points to a CA bundle that must exist.
+  `ignore_ssl_errors: true` is an explicit switch for the same behavior (default `false`); it
+  cannot be combined with a contradictory `verify_tls` at the same level. Request-level
+  `ignore_ssl_errors: false` re-enables verification even when project settings disable it.
 - `proxy` goes to HTTPX for HTTP and HTTPS. `trust_env` defaults to `false`, so ambient
   `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`/CA environment variables are ignored unless explicitly
   enabled; set `trust_env: true` at project (`settings.trust_env`) or request level when proxy/CA
@@ -182,6 +186,7 @@ request:
   retry: {attempts: 3, delay: 1, retry_statuses: [502, 503]}
   follow_redirects: true
   verify_tls: true
+  ignore_ssl_errors: false  # true skips TLS verification for this request
   proxy: null
   trust_env: false          # inherits settings.trust_env unless set
   max_upload_bytes: 10485760

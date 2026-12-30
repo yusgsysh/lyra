@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ignore_ssl_errors` project/request setting (default `false`) as an explicit switch to skip
+  TLS certificate verification, mapped onto `verify_tls`.
+
 ### Changed
 
 - Requests now fail with `NoAssertionsError` when no declarative assertion or `test` hook ran;
