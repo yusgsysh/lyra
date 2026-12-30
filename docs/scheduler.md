@@ -168,8 +168,9 @@ by a hook. A missing source raises `DependencyOutputError`; the task is `FAILED`
 Dependencies merge in the order written in `depends_on`, never in completion order:
 
 1. Start with the task's CLI `--var` entries, marked protected.
-2. For each dependency in declared order, merge automatic runtime entries or apply mapped outputs.
-   Later entries overwrite earlier ones; protected CLI names are skipped.
+2. For each dependency in declared order, merge automatic runtime entries or apply mapped outputs,
+   and expose extracted outputs under `tasks.<id>.<output>`. Later entries overwrite earlier ones;
+   protected CLI names are skipped.
 3. Merge cookies into a fresh jar in declared order. For the same domain, path and name, the later
    dependency wins.
 4. During execution, request variables outrank runtime values. Extraction and `ctx.vars.set` write

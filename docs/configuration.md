@@ -16,7 +16,7 @@ upload files fail the request.
 version: "1"
 name: Example API Tests
 description: Optional text
-infer_dependencies: true       # infer depends_on from {{variable}} references
+infer_dependencies: true       # infer depends_on from {{tasks.<id>.<output>}} references
 
 settings:
   timeout: 30                    # number or {connect, read, write, pool}
@@ -161,7 +161,7 @@ request:
     tag: [a, b]             # repeated query parameter
   headers: {Content-Type: application/json}
   body: {username: "{{username}}", password: "{{password}}"}
-  auth: {type: bearer, token: "{{access_token}}"}
+  auth: {type: bearer, token: "{{auth_token}}"}
   timeout: {connect: 5, read: 30}
   retry: {attempts: 3, delay: 1, retry_statuses: [502, 503]}
   follow_redirects: true
@@ -217,7 +217,7 @@ body: {file: fixtures/blob.bin, content_type: application/octet-stream}
 
 ```yaml
 auth: {type: basic, username: "{{username}}", password: "{{password}}"}
-auth: {type: bearer, token: "{{access_token}}"}
+auth: {type: bearer, token: "{{tasks.login.access_token}}"}
 auth: {type: api_key, key: X-API-Key, value: "{{api_key}}", in: header}  # or in: query
 auth: {type: custom, headers: {X-Signature: "{{signature}}"}, params: {auth_param: value}}
 ```
@@ -273,7 +273,8 @@ exactly one operator.
 | `json:<path>` | JSON path, e.g. `json:$.data.id` |
 | anything else | JSON path, e.g. `$.data.access_token`, `data.id`, `items[0].id` |
 
-Values go to the task's runtime scope and its outputs for DAG mappings. Sensitive-looking names
+Values go to the task's runtime scope and its outputs for `{{tasks.<id>.<output>}}` references
+and explicit DAG mappings. Sensitive-looking names
 (`token`, `password`, `secret`, `api_key`, ...) are marked sensitive and redacted, and pass that
 marking to dependents. A missing path/header/cookie or bad JSON records an extraction error (task
 fails) while remaining entries still run.

@@ -115,8 +115,8 @@ requests also exits `1`.
 Highest to lowest when rendering a request:
 
 1. Request `variables`
-2. Runtime: script writes (`ctx.vars.set`), inherited DAG runtime values and mapped outputs,
-   extraction results, and CLI `--var`
+2. Runtime: script writes (`ctx.vars.set`), inherited DAG runtime values, mapped and qualified
+   `tasks.<id>.<output>` outputs, extraction results, and CLI `--var`
 3. Collection `variables`
 4. Environment: environment YAML `variables`, `inject_env`, environment `env_file`, project `.env`,
    plus resolved secret aliases and `--secret` values (secrets win over plain variables of the same

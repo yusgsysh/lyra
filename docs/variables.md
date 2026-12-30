@@ -11,7 +11,7 @@ request > runtime > collection > environment > global
 | Scope | Sources |
 |---|---|
 | Request | `variables:` in the request YAML; writes with `scope="request"` |
-| Runtime | CLI `--var`, script writes, DAG inheritance, mapped outputs, `extract` results |
+| Runtime | CLI `--var`, script writes, DAG inheritance, mapped and qualified `tasks.<id>.<output>` outputs, `extract` results |
 | Collection | `variables:` in the collection YAML; writes with `scope="collection"` |
 | Environment | `.env`, environment `env_file`, `inject_env`, environment YAML `variables`, resolved secrets, CLI `--secret` names |
 | Global | `variables:` in `project.yaml`; writes with `scope="global"` |
@@ -125,7 +125,8 @@ Only three things cross DAG edges:
 
 1. Runtime variables from the finished dependency.
 2. Cookie jar snapshots.
-3. Extracted outputs, through explicit mappings.
+3. Extracted outputs, through qualified `tasks.<id>.<output>` references or explicit `outputs`
+   mappings.
 
 Request, collection, environment and global scopes are not passed along; each task copies them from
 the project config. Secrets are shared read-only and exposed as environment variables. A secret
@@ -159,7 +160,7 @@ and examples are in [scheduler.md](scheduler.md).
 ## Precedence for rendering a request
 
 1. Request `variables`
-2. Runtime: scripts, inherited values, mapped outputs, extracted values and CLI `--var`
+2. Runtime: scripts, inherited values, mapped and qualified outputs, extracted values and CLI `--var`
 3. Collection `variables`
 4. Environment: YAML variables, `inject_env`, environment `env_file`, base `.env`, with secret
    aliases and CLI secrets overriding same-named plain values
