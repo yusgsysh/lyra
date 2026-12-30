@@ -1,0 +1,90 @@
+# Copy to azure-pipelines.yml in your repository (or include it as a template).
+# This pipeline runs API tests from a native apitest project in ./api-project.
+#
+# Define API_SECRET and, when using secrets.enc, APITEST_SECRETS_PASSPHRASE as
+# secret variables in the pipeline UI or a variable group. Azure DevOps does
+# not export secret variables to the process environment automatically, so
+# the run step maps them explicitly with env:.
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  API_PROJECT: ./api-project
+  UV_CACHE_DIR: $(Pipeline.Workspace)/.uv-cache
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: APITests
+    displayName: API Tests
+    jobs:
+      - job: apitest
+        displayName: apitest
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+
+          - task: UsePythonVersion@0
+            displayName: Use Python 3.12
+            inputs:
+              versionSpec: "3.12"
+
+          - bash: |
+              if ! command -v uv >/dev/null 2>&1; then
+                curl -LsSf https://astral.sh/uv/install.sh | sh
+                echo "##vso[task.prependpath]$HOME/.local/bin"
+                export PATH="$HOME/.local/bin:$PATH"
+              fi
+              uv --version
+            displayName: Ensure uv
+
+          - task: Cache@2
+            displayName: Cache uv downloads
+            inputs:
+              key: 'uv | "$(Agent.OS)" | uv.lock'
+              restoreKeys: |
+                uv | "$(Agent.OS)"
+              path: $(UV_CACHE_DIR)
+
+          - bash: uv sync --frozen
+            displayName: Install dependencies
+
+          - bash: uv run apitest validate $(API_PROJECT) --env staging
+            displayName: Validate configuration
+
+          - bash: |
+              uv run apitest run $(API_PROJECT) \
+                --env staging \
+                --workers 10 \
+                --timeout 600 \
+                --report junit \
+                --output reports/junit.xml
+            displayName: Run API tests
+            env:
+              API_SECRET: $(API_SECRET)
+              APITEST_SECRETS_PASSPHRASE: $(APITEST_SECRETS_PASSPHRASE)
+
+          - task: PublishTestResults@2
+            displayName: Publish JUnit results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: reports/junit.xml
+              testRunTitle: apitest - $(Agent.JobName)
+              failTaskOnFailedTests: false
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish report artifact
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: reports
+              artifact: api-test-reports
+              publishLocation: pipeline

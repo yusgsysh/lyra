@@ -6,6 +6,7 @@ JUnit XML output, run timeouts, environment-based secrets and redacted logs.
 Ready-to-copy pipelines are in [`examples/ci/`](../examples/ci/):
 
 - [`github-actions-api-tests.yml`](../examples/ci/github-actions-api-tests.yml)
+- [`azure-pipelines.yml`](../examples/ci/azure-pipelines.yml)
 - [`gitlab-ci.yml`](../examples/ci/gitlab-ci.yml)
 - [`Jenkinsfile`](../examples/ci/Jenkinsfile)
 
@@ -18,7 +19,8 @@ This repository's own offline CI is [`.github/workflows/ci.yml`](../.github/work
 2. Validate early: `uv run apitest validate ./api-project --env staging`.
 3. Run with a report:
    `uv run apitest run ./api-project --env staging --workers 10 --report junit --output reports/junit.xml`.
-4. Upload reports even on failure (`if: always()`, `when: always`, or `post { always }`).
+4. Upload reports even on failure (`if: always()`, Azure Pipelines
+   `condition: succeededOrFailed()`, GitLab `when: always`, or Jenkins `post { always }`).
 5. Pass secrets through CI environment variables; never commit passphrases or plaintext credentials.
 
 Exit codes:
@@ -101,6 +103,42 @@ The sample workflow uses `actions/checkout@v4`, `astral-sh/setup-uv@v5` and
 Add `APITEST_SECRETS_PASSPHRASE: ${{ secrets.APITEST_SECRETS_PASSPHRASE }}` to the run step
 when using encrypted secrets. The job fails on a non-zero exit even though the upload runs with
 `if: always()`.
+
+## Azure DevOps
+
+The sample `azure-pipelines.yml` targets a Microsoft-hosted `ubuntu-latest` agent and is tuned for
+Azure Pipelines:
+
+- `UsePythonVersion@0` pins Python 3.12 for uv, and the ensure-uv step installs `uv` only when the
+  agent does not already ship it (then advertises the path with `##vso[task.prependpath]`).
+- `Cache@2` caches `UV_CACHE_DIR` (under `$(Pipeline.Workspace)`) keyed on `$(Agent.OS)` and
+  `uv.lock`, so unchanged lockfiles skip dependency downloads.
+- `PublishTestResults@2` publishes the JUnit file with `testResultsFormat: JUnit`, which populates
+  the Azure Test Plans "Tests" tab with per-request results, durations and failure details. It runs
+  with `condition: succeededOrFailed()` so results appear even after a failed run.
+- `PublishPipelineArtifact@1` uploads the whole `reports/` directory (JUnit, JSON/HTML reports) with
+  the same condition. It uses the current pipeline-artifact task rather than the legacy build
+  artifacts task.
+- Secret variables in Azure DevOps are not exported to the process environment automatically. Map
+  them explicitly with `env:` on the run step (`API_SECRET: $(API_SECRET)` and
+  `APITEST_SECRETS_PASSPHRASE: $(APITEST_SECRETS_PASSPHRASE)`), and define them in the pipeline UI or
+  a variable group; use `variables: [{group: ...}]` to reference the group.
+- Azure's built-in variables are exposed with dots replaced by underscores. To interpolate them in
+  an environment file, list them in `inject_env`:
+
+```yaml
+inject_env:
+  - BUILD_BUILDNUMBER      # Build.BuildNumber
+  - BUILD_SOURCEVERSION    # Build.SourceVersion (git commit)
+  - BUILD_SOURCEBRANCHNAME # Build.SourceBranchName
+  - AGENT_JOBNAME          # Agent.JobName
+```
+
+`timeoutInMinutes: 15` on the job is the outer guard; `--timeout 600` inside `apitest` stops the
+run cleanly, marks pending tasks `CANCELLED`, writes the JUnit report and exits `1` before Azure
+kills the job. The build fails on that exit code while the publish steps still run. Use a
+`PublishTestResults@2` `testResultsFiles` glob if you split runs into multiple JUnit files, and set
+`mergeTestResults: true` to combine them.
 
 ## GitLab CI and Jenkins
 

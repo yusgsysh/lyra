@@ -44,5 +44,5 @@ adheres to [Semantic Versioning](https://semver.org/).
   plus Postman environments. Migration reports (`MIGRATION.md`, `migration.json`) with
   `converted`/`partial`/`unsupported`/`manual` classifications; JavaScript is never executed or
   translated.
-- Example API project (`example/`), CI/CD samples (GitHub Actions, GitLab CI, Jenkins), offline unit
+- Example API project (`example/`), CI/CD samples (GitHub Actions, Azure DevOps, GitLab CI, Jenkins), offline unit
   and integration test suite (local HTTP server based).
