@@ -145,20 +145,19 @@ requests:
     file: requests/login.yaml
   - id: get_user
     file: requests/get_user.yaml
-    depends_on:
-      - id: login
-        outputs:
-          token: access_token
   - id: health
     file: requests/health.yaml
 ```
 
-默认开启 `infer_dependencies: true`，会根据 `{{variable}}` 引用自动推断依赖：请求引用的变量如果只由
-另一个启用任务提取，会自动补上对应的 `depends_on` 边。在 `project.yaml` 中设为 `false` 可关闭，要求
-全部显式声明。脚本里读取的变量和仅靠 Cookie 传递的依赖仍需手写 `depends_on`。
+使用 `{{tasks.<id>.<output>}}` 引用其他任务提取的输出，例如
+`Authorization: "Bearer {{tasks.login.access_token}}"`。引用也会沿 request、collection、
+environment 和 global 作用域的变量值递归解析；默认开启 `infer_dependencies: true` 时，会自动补上
+对应的 `depends_on` 边。引用了不存在的任务或未声明的输出会在配置校验阶段报错。在 `project.yaml`
+中设为 `false` 可关闭自动推断，要求显式声明 `depends_on`。
 
-写 `depends_on: [login]` 的任务会继承 login 的运行时变量和 Cookie。`outputs` 把依赖任务提取出来的值
-映射成子任务的变量。多个依赖设置了同一个变量时，按配置里声明的顺序覆盖，谁最后跑完不影响结果；
+写 `depends_on: [login]` 的任务会继承 login 的运行时变量和 Cookie；依赖输出始终可以通过
+`tasks.<id>.<output>` 访问。可选的 `outputs` 映射（`outputs: {token: access_token}`）仍可把提取值
+映射成子任务的普通变量。多个依赖设置了同一个变量时，按配置里声明的顺序覆盖，谁最后跑完不影响结果；
 命令行传入的 `--var` 不会被覆盖。每个任务都有自己独立的变量、Cookie、HTTP 客户端和 `ctx.data`。
 依赖失败后，下游任务标记为跳过，不相关的任务继续执行。`--timeout` 会取消还没开始的任务，并限制
 在途请求的超时；`--fail-fast` 在第一个失败出现后取消剩余任务。

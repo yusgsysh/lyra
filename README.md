@@ -148,24 +148,24 @@ requests:
     file: requests/login.yaml
   - id: get_user
     file: requests/get_user.yaml
-    depends_on:
-      - id: login
-        outputs:
-          token: access_token
   - id: health
     file: requests/health.yaml
 ```
 
-By default (`infer_dependencies: true`), dependencies are also inferred from `{{variable}}`
-references: a request that uses a variable extracted by exactly one other task gets a matching
-`depends_on` edge automatically. Set `infer_dependencies: false` in `project.yaml` to require
-explicit declarations.
+Reference another task's extracted output with `{{tasks.<id>.<output>}}`, for example
+`Authorization: "Bearer {{tasks.login.access_token}}"`. References are also traced through
+request, collection, environment and global variable values, and with `infer_dependencies: true`
+(the default) they add the matching `depends_on` edge automatically. Unknown tasks or undeclared
+outputs fail validation. Set `infer_dependencies: false` in `project.yaml` to require explicit
+`depends_on` edges.
 
-A task with `depends_on: [login]` inherits the dependency's runtime variables and cookies. `outputs`
-maps extracted values from a dependency to variables on the child. When several dependencies set
-the same variable, the last one listed in the config wins (not the last one to finish), and CLI
-`--var` values are never overwritten. Every task gets its own variables, cookies, HTTP client and
-`ctx.data`. If a dependency fails, its dependents are skipped while unrelated tasks keep going.
+A task with `depends_on: [login]` inherits the dependency's runtime variables and cookies; dependency
+outputs are always available under `tasks.<id>.<output>`. The optional `outputs` mapping
+(`outputs: {token: access_token}`) still maps extracted values to plain child variables. When
+several dependencies set the same variable, the last one listed in the config wins (not the last
+one to finish), and CLI `--var` values are never overwritten. Every task gets its own variables,
+cookies, HTTP client and `ctx.data`. If a dependency fails, its dependents are skipped while
+unrelated tasks keep going.
 `--timeout` cancels pending work and bounds in-flight requests; `--fail-fast` cancels pending work
 after the first failure.
 

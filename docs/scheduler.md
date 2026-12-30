@@ -27,24 +27,40 @@ requests:
     file: requests/health.yaml
 ```
 
-## Inferred dependencies
+## Output references and inferred dependencies
 
-When `project.yaml` keeps `infer_dependencies: true` (the default), loading scans each request's
-rendered configuration for `{{variable}}` references. If a referenced name is not defined in the
-request, collection, environment or global scope and exactly one other enabled task extracts that
-name, an edge is added: `depends_on: {id: producer, outputs: {name: name}}`.
+Every enabled task's `extract` keys are its declared outputs. Other requests reference them with the
+qualified namespace `{{tasks.<task_id>.<output>}}`, similar to Terraform resource attributes:
+
+```yaml
+# requests/profile.yaml
+request:
+  headers:
+    Authorization: "Bearer {{tasks.login.access_token}}"
+```
+
+References are validated at load time: an unknown task or an undeclared output fails project
+validation (`exit 1`). References are traced recursively through request, collection, environment
+and global variable values, so a derived variable such as `auth_header: "Bearer
+{{tasks.login.access_token}}"` still creates the edge. Plain `{{variable}}` references are ordinary
+variables and never infer dependencies.
+
+When `project.yaml` keeps `infer_dependencies: true` (the default), each referenced producer becomes
+an edge `depends_on: {id: producer, outputs: {}}` unless already declared explicitly. The edge
+exposes the dependency's outputs under `tasks.<id>.<output>` without copying its other runtime
+variables; cookies still flow. Explicit `depends_on` entries always win. Because references are
+namespaced, two tasks extracting the same output name stay unambiguous.
 
 ```yaml
 # project.yaml
 infer_dependencies: true
 ```
 
-Explicit `depends_on` entries always win; a producer already listed for the task is not added
-again. If two tasks extract the same variable name, nothing is inferred for that name. Variables
-referenced only from Python hooks, dynamic script writes, CLI `--var`/`--secret` values and
-cookie-only dependencies (for example `session_start` -> `session_check`) still need explicit
-`depends_on`. Inferred edges participate in validation, `list`, tag/mode dependency closure and
-execution exactly like declared edges.
+Set `infer_dependencies: false` to require explicit `depends_on`; a qualified reference to a task
+not listed directly in `depends_on` is rejected at load time. Variables referenced only from Python
+hooks, dynamic script writes, CLI `--var`/`--secret` values and cookie-only dependencies (for example
+`session_start` -> `session_check`) still need explicit `depends_on`. Inferred edges participate in
+validation, `list`, tag/mode dependency closure and execution exactly like declared edges.
 
 ## Validation
 
@@ -117,11 +133,20 @@ dump runtime variables or cookie snapshots.
 
 ## Passing data to dependents
 
+### Qualified outputs
+
+Every dependency edge exposes the dependency's extracted outputs in the child's runtime scope as
+`tasks.<id>.<output>`, with origin `dep:<id>:output:<output>`. This works for automatic
+inheritance, explicit `outputs` mappings and inferred edges, so templates and hooks can use
+`{{tasks.login.access_token}}` or `ctx.vars.get("tasks.login.access_token")`. Sensitivity is
+preserved from the extracted output name.
+
 ### Automatic inheritance
 
-`depends_on: [login]` deep-copies all runtime entries from `login` into the child's runtime layer
-with origin `dep:<id>`. Extracted values are runtime entries, so they come along automatically.
-The child's cookie jar starts from the dependency's cookies.
+`depends_on: [login]` also deep-copies all runtime entries from `login` into the child's runtime
+layer with origin `dep:<id>`. Extracted values are runtime entries, so they come along
+automatically under their plain names too. The child's cookie jar starts from the dependency's
+cookies.
 
 ### Explicit mapping
 

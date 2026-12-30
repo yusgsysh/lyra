@@ -48,12 +48,13 @@ collections:
     file: collections/authentication.yaml
 ```
 
-- `infer_dependencies` (default `true`) adds `depends_on` edges when a request references a
-  `{{variable}}` that exactly one other enabled task extracts. Variables defined in request,
-  collection, environment or global scopes suppress inference; ambiguous producers and tasks that
-  already declare that producer explicitly are left untouched. Inferred edges map the referenced
-  variable to itself (`outputs: {name: name}`). Cookies, script-read variables and runtime-only
-  state are not inferred. Set it to `false` to require explicit `depends_on` everywhere.
+- `infer_dependencies` (default `true`) adds `depends_on` edges when a request references another
+  enabled task's output as `{{tasks.<id>.<output>}}`. References inside request, collection,
+  environment and global variable values are traced recursively. Unknown tasks and undeclared
+  outputs fail validation; an explicit `depends_on` entry on the same producer is not duplicated.
+  Inferred edges expose only the qualified output namespace (`outputs: {}`); cookies, script-read
+  variables and runtime-only state are not inferred. Set it to `false` to require explicit
+  `depends_on` declarations.
 - `timeout` as a number applies to all phases. As a mapping, omitted phases default to
   `connect: 5`, `read: 30`, `write: 30`, `pool: 5`; every value must be `> 0`. A request timeout
   replaces the project timeout.

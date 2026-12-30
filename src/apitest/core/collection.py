@@ -7,14 +7,26 @@ from typing import Any
 
 from apitest.config import RequestConfig
 
+#: Namespace prefix for qualified task-output references: ``tasks.<id>.<output>``.
+OUTPUT_REFERENCE_PREFIX = "tasks."
+
+
+def output_reference(task_id: str, output_name: str) -> str:
+    """Return the qualified template name for an extracted task output."""
+
+    return f"{OUTPUT_REFERENCE_PREFIX}{task_id}.{output_name}"
+
 
 @dataclass(frozen=True, slots=True)
 class DependencySpec:
     """A dependency on another task.
 
-    ``outputs is None`` means automatic inheritance of the dependency's runtime
-    variables and cookies.  Otherwise ``outputs`` maps child variable names to
-    names extracted by the dependency.
+    Every dependency exposes its extracted outputs as ``tasks.<id>.<output>``
+    runtime variables.  ``outputs is None`` additionally inherits all runtime
+    variables automatically.  Otherwise ``outputs`` maps child variable names to
+    names extracted by the dependency; an empty mapping is used for edges
+    inferred from qualified output references, exposing only the qualified
+    namespace.
     """
 
     id: str

@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from http.cookiejar import Cookie
 
-from apitest.core.collection import TaskSpec
+from apitest.core.collection import TaskSpec, output_reference
 from apitest.core.exceptions import DependencyOutputError
 from apitest.core.result import ErrorCategory, ErrorInfo, TaskResult, TaskStatus
 from apitest.engine.executor import RequestExecutor, RunSetup
@@ -93,6 +93,25 @@ class TaskWorker:
                     )
                     if sensitive:
                         redactor.add_sensitive(value)
+            # Qualified outputs are always addressable as tasks.<id>.<output>.
+            for output_name, output_value in dep_result.outputs.items():
+                qualified_name = output_reference(dep.id, output_name)
+                if qualified_name in cli_names:
+                    continue
+                value = copy.deepcopy(output_value)
+                sensitive = (
+                    output_name in dep_result.sensitive_outputs
+                    or is_sensitive_key(qualified_name)
+                )
+                runtime[qualified_name] = VariableEntry(
+                    name=qualified_name,
+                    value=value,
+                    scope=Scope.RUNTIME,
+                    origin=f"dep:{dep.id}:output:{output_name}",
+                    sensitive=sensitive,
+                )
+                if sensitive:
+                    redactor.add_sensitive(value)
         cookies = merge_cookie_lists(cookie_sources)
         return runtime, cookies
 

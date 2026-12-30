@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from apitest.config import (
     CollectionConfig,
@@ -17,7 +19,12 @@ from apitest.config import (
     load_project_config,
     load_request_config,
 )
-from apitest.core.collection import DependencySpec, TaskSpec
+from apitest.core.collection import (
+    OUTPUT_REFERENCE_PREFIX,
+    DependencySpec,
+    TaskSpec,
+    output_reference,
+)
 from apitest.core.exceptions import (
     ConfigError,
     NoTasksSelectedError,
@@ -168,73 +175,186 @@ def _relative_display(root: Path, path: Path) -> str:
         return str(path)
 
 
-def _referenced_variables(task: TaskSpec) -> list[str]:
-    """Return template variable names referenced by the rendered request spec.
+_MISSING_STATIC = object()
+_UNKNOWN_STATIC = object()
 
-    Only values are scanned: mapping keys (header/param/JSON field names) are
-    never rendered by ``render_request``.
+
+def _walk_template_names(value: object) -> Iterator[str]:
+    """Yield template names from string values, skipping mapping keys.
+
+    Mapping keys (header/param/JSON field names) are never rendered by
+    ``render_request``.
     """
 
-    names: list[str] = []
-
-    def walk(value: object) -> None:
-        if isinstance(value, str):
-            for name in extract_variable_names(value):
-                if name not in names:
-                    names.append(name)
-        elif isinstance(value, dict):
-            for item in value.values():
-                walk(item)
-        elif isinstance(value, (list, tuple)):
-            for item in value:
-                walk(item)
-
-    walk(task.request.request.model_dump(by_alias=True))
-    return names
+    if isinstance(value, str):
+        yield from extract_variable_names(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _walk_template_names(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _walk_template_names(item)
 
 
-def _infer_dependencies(tasks: list[TaskSpec], *, defined_variables: set[str]) -> None:
-    """Add ``depends_on`` edges for variables extracted by a unique other task.
+def _lookup_static_variable(
+    name: str,
+    task: TaskSpec,
+    *,
+    environment_values: Mapping[str, Any],
+    secret_names: set[str],
+    global_variables: Mapping[str, Any],
+) -> object:
+    """Return a variable's configured value, or a sentinel.
 
-    Variables already defined in the request, collection, environment or global
-    scopes are ignored. Ambiguous producers and producers already listed
-    explicitly in ``depends_on`` are left alone.
+    Scope order matches runtime resolution: request > collection > environment
+    (resolved secrets override plain environment values) > global.
     """
 
-    producers: dict[str, list[str]] = {}
-    for task in tasks:
-        for name in task.request.extract:
-            producers.setdefault(name, []).append(task.task_id)
+    if name in task.request.variables:
+        return task.request.variables[name]
+    if name in task.collection_variables:
+        return task.collection_variables[name]
+    if name in secret_names:
+        return _UNKNOWN_STATIC
+    if name in environment_values:
+        return environment_values[name]
+    if name in global_variables:
+        return global_variables[name]
+    return _MISSING_STATIC
+
+
+def _collect_task_references(
+    task: TaskSpec,
+    *,
+    environment_values: Mapping[str, Any],
+    secret_names: set[str],
+    global_variables: Mapping[str, Any],
+) -> list[str]:
+    """Return qualified ``tasks.*`` references reachable from a task's expressions.
+
+    Static variable definitions (request/collection/environment/global) are
+    followed recursively so references hidden inside derived variables still
+    create dependency edges, matching Terraform's expression-based graph.
+    """
+
+    references: list[str] = []
+    seen_references: set[str] = set()
+    visited_variables: set[str] = set()
+
+    def visit(value: object) -> None:
+        for name in _walk_template_names(value):
+            if name.startswith(OUTPUT_REFERENCE_PREFIX):
+                if name not in seen_references:
+                    seen_references.add(name)
+                    references.append(name)
+                continue
+            if name in visited_variables:
+                continue
+            visited_variables.add(name)
+            resolved = _lookup_static_variable(
+                name,
+                task,
+                environment_values=environment_values,
+                secret_names=secret_names,
+                global_variables=global_variables,
+            )
+            if resolved is _MISSING_STATIC or resolved is _UNKNOWN_STATIC:
+                continue
+            visit(resolved)
+
+    visit(task.request.request.model_dump(by_alias=True))
+    for value in task.request.variables.values():
+        visit(value)
+    return references
+
+
+def _unknown_output_reference_error(
+    reference: str, task_id: str, tasks: list[TaskSpec]
+) -> ConfigError:
+    body = reference[len(OUTPUT_REFERENCE_PREFIX) :]
+    matches = [task for task in tasks if body.startswith(f"{task.task_id}.")]
+    matches.sort(key=lambda task: len(task.task_id), reverse=True)
+    if matches:
+        target = matches[0]
+        output_name = body[len(target.task_id) + 1 :]
+        available = sorted(target.request.extract)
+        available_text = ", ".join(available) if available else "none"
+        return ConfigError(
+            f"Request {task_id!r} references output {output_name!r} of task "
+            f"{target.task_id!r}, but that task declares no such output "
+            f"(available outputs: {available_text})"
+        )
+    return ConfigError(
+        f"Request {task_id!r} references unknown task output {reference!r}"
+    )
+
+
+def _resolve_task_references(
+    tasks: list[TaskSpec],
+    *,
+    config: ProjectConfig,
+    environment_values: Mapping[str, Any] | None = None,
+    secret_names: set[str] | None = None,
+) -> None:
+    """Validate qualified output references and infer dependency edges.
+
+    ``{{tasks.<task_id>.<output>}}`` references are validated against enabled
+    tasks' declared ``extract`` outputs.  When ``infer_dependencies`` is true,
+    each referenced producer becomes a graph edge unless already declared.
+    """
+
+    env_values = environment_values or {}
+    secrets = secret_names or set()
+    registry: dict[str, tuple[str, str]] = {}
     task_order = {task.task_id: index for index, task in enumerate(tasks)}
     for task in tasks:
-        defined = (
-            defined_variables
-            | set(task.collection_variables)
-            | set(task.request.variables)
+        for output_name in task.request.extract:
+            reference = output_reference(task.task_id, output_name)
+            existing = registry.get(reference)
+            if existing is not None:
+                raise ConfigError(
+                    f"Ambiguous task output reference {reference!r} "
+                    f"(tasks {existing[0]!r} and {task.task_id!r})"
+                )
+            registry[reference] = (task.task_id, output_name)
+
+    for task in tasks:
+        references = _collect_task_references(
+            task,
+            environment_values=env_values,
+            secret_names=secrets,
+            global_variables=config.variables,
         )
+        producers: list[str] = []
+        for reference in references:
+            target = registry.get(reference)
+            if target is None:
+                raise _unknown_output_reference_error(reference, task.task_id, tasks)
+            producer_id = target[0]
+            if producer_id not in producers:
+                producers.append(producer_id)
         explicit_ids = {dep.id for dep in task.depends_on}
-        inferred: dict[str, list[str]] = {}
-        for name in _referenced_variables(task):
-            if name in defined:
+        if not config.infer_dependencies:
+            for producer_id in producers:
+                if producer_id not in explicit_ids:
+                    raise ConfigError(
+                        f"Request {task.task_id!r} references an output of task "
+                        f"{producer_id!r}, but infer_dependencies is disabled and "
+                        f"{producer_id!r} is not listed in depends_on"
+                    )
+            continue
+        for producer_id in sorted(producers, key=task_order.__getitem__):
+            if producer_id in explicit_ids:
                 continue
-            owners = producers.get(name, [])
-            if len(owners) != 1:
-                continue
-            owner = owners[0]
-            if owner == task.task_id or owner in explicit_ids:
-                continue
-            inferred.setdefault(owner, []).append(name)
-        for owner in sorted(inferred, key=task_order.__getitem__):
-            task.depends_on.append(
-                DependencySpec(id=owner, outputs={name: name for name in inferred[owner]})
-            )
+            task.depends_on.append(DependencySpec(id=producer_id, outputs={}))
 
 
 def _load_tasks(
     root: Path,
     config: ProjectConfig,
     *,
-    defined_variables: set[str] | None = None,
+    environment_values: Mapping[str, Any] | None = None,
+    secret_names: set[str] | None = None,
 ) -> list[TaskSpec]:
     tasks: list[TaskSpec] = []
     seen_ids: dict[str, str] = {}
@@ -273,11 +393,12 @@ def _load_tasks(
                     file=_relative_display(root, request_path),
                 )
             )
-    if config.infer_dependencies:
-        _infer_dependencies(
-            tasks,
-            defined_variables=(defined_variables or set()) | set(config.variables),
-        )
+    _resolve_task_references(
+        tasks,
+        config=config,
+        environment_values=environment_values,
+        secret_names=secret_names,
+    )
     validate_dependencies(
         [task.task_id for task in tasks],
         {task.task_id: task.depends_on for task in tasks},
@@ -297,7 +418,14 @@ def _load_directory_project(root: Path, env_name: str | None) -> LoadedProject:
         environment, _relative = _load_environment_config(root, config, selected_env)
     env_entries, dotenv = _environment_entries(root, config, selected_env, environment)
     secrets_file = resolve_project_path(root, config.settings.secrets_file)
-    tasks = _load_tasks(root, config, defined_variables=set(env_entries))
+    environment_values = {name: entry.value for name, entry in env_entries.items()}
+    secret_names = set(environment.secrets) if environment is not None else set()
+    tasks = _load_tasks(
+        root,
+        config,
+        environment_values=environment_values,
+        secret_names=secret_names,
+    )
     return LoadedProject(
         root=root,
         config=config,
@@ -355,6 +483,16 @@ def _load_standalone(request_file: Path, env_name: str | None) -> LoadedProject:
         tags=list(request.tags),
         depends_on=[],
         file=file.name,
+    )
+    tasks = [task]
+    _resolve_task_references(
+        tasks,
+        config=config,
+        environment_values={name: entry.value for name, entry in env_entries.items()},
+    )
+    validate_dependencies(
+        [item.task_id for item in tasks],
+        {item.task_id: item.depends_on for item in tasks},
     )
     return LoadedProject(
         root=root,

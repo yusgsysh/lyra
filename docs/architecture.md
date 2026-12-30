@@ -51,9 +51,9 @@ result models and `utils.redaction`, so logs and every report share the same san
    directory.
 2. YAML is parsed with duplicate-key rejection and validated into frozen models.
 3. `core.project` picks the environment (`-e`, else `environments.default`), loads `.env` and the
-   environment file, loads collections and enabled requests, infers missing dependency edges from
-   `{{variable}}` references when `infer_dependencies` is enabled, and validates the dependency
-   graph before anything executes.
+   environment file, loads collections and enabled requests, resolves `{{tasks.<id>.<output>}}`
+   references into missing dependency edges when `infer_dependencies` is enabled, and validates the
+   dependency graph before anything executes.
 4. Mode and tag filters select tasks. Their dependencies are added to the selection automatically.
 
 `build_run_setup` creates the shared objects for a run: a `Redactor`, a logger with the redacting

@@ -45,7 +45,9 @@ ctx.env.names()
 ## Interpolation
 
 Syntax is `{{ name }}`, with names matching `[A-Za-z_][A-Za-z0-9_.-]*`. Whitespace inside braces is
-allowed.
+allowed. Names starting with `tasks.` are reserved for qualified task-output references
+(`{{tasks.<task_id>.<output>}}`); they resolve from the `tasks.<id>.<output>` runtime entries
+supplied by DAG dependencies, not from static scopes.
 
 Interpolation applies to the URL, params, headers, cookies, body (recursively), auth fields and
 variable values. Declarative assertion values and values assigned by scripts are not interpolated.
@@ -130,7 +132,9 @@ the project config. Secrets are shared read-only and exposed as environment vari
 copied by a script into a runtime variable stays in that task unless a dependent inherits it.
 
 `depends_on: [login]` deep-copies all runtime entries from `login` with origin `dep:<id>`, including
-extracted values and anything `login` inherited. Cookies seed the child's jar.
+extracted values and anything `login` inherited. Cookies seed the child's jar. Every dependency
+edge also exposes extracted outputs under the qualified runtime namespace `tasks.<id>.<output>`,
+where `{{tasks.login.access_token}}` and explicit mappings can read them.
 
 ```yaml
 depends_on:
