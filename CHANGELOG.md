@@ -25,7 +25,6 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Reports include end-to-end `duration_ms`, retry-inclusive `request_duration_ms` and final-attempt
   `response_time_ms`; `response_time` assertions remain final-attempt.
 - Topological ordering uses a min-heap keyed by configuration position.
-- CI builds the wheel and verifies it in a clean virtual environment.
 
 ## [0.1.0] - 2026-12-30
 

@@ -11,8 +11,7 @@ Ready-to-copy pipelines are in [`examples/ci/`](../examples/ci/):
 - [`Jenkinsfile`](../examples/ci/Jenkinsfile)
 
 This repository's own offline CI is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
-`uv sync --frozen`, `uv run pytest`, `uv build`, validation/import checks of the built wheel in a
-fresh virtual environment, and `validate`/`list` on `./example`.
+`uv sync --frozen`, `uv run pytest`, and `validate`/`list` on `./example`.
 
 ## Pipeline steps
 

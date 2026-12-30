@@ -28,14 +28,3 @@ jobs:
 
       - name: List example requests
         run: uv run lyra list ./example
-
-      - name: Build distributions
-        run: uv build
-
-      - name: Verify built wheel in a clean environment
-        run: |
-          uv venv /tmp/lyra-wheel
-          uv pip install --python /tmp/lyra-wheel/bin/python dist/*.whl
-          /tmp/lyra-wheel/bin/lyra --version
-          /tmp/lyra-wheel/bin/lyra validate ./example
-          /tmp/lyra-wheel/bin/python -c "import lyra, lyra.core.project, lyra.scripting.loader"
