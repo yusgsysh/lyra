@@ -587,3 +587,28 @@ def test_output_reference_to_self_is_a_cycle(http_project, make_request) -> None
     )
     with pytest.raises(CycleError, match="self_ref -> self_ref"):
         load_project(root)
+
+
+def test_excluding_a_dependency_drops_dependent_tasks(
+    http_project, run_project, make_request
+) -> None:
+    requests = [
+        make_request("health", url="{{base_url}}/echo", tags=["smoke"], assertions=[{"status": 200}]),
+        make_request("login", url="{{base_url}}/echo", tags=["auth"], assertions=[{"status": 200}]),
+        make_request(
+            "profile",
+            url="{{base_url}}/echo",
+            tags=["smoke"],
+            assertions=[{"status": 200}],
+        ),
+    ]
+    root = http_project(
+        requests,
+        entries=[
+            {"id": "health", "file": "requests/health.yaml"},
+            {"id": "login", "file": "requests/login.yaml"},
+            {"id": "profile", "file": "requests/profile.yaml", "depends_on": ["login"]},
+        ],
+    )
+    result, _r, _s = run_project(root, tags="smoke", exclude_tags="auth")
+    assert [task.task_id for task in result.tasks] == ["health"]

@@ -60,7 +60,7 @@ uv run apitest validate ./requests/login.yaml
 ## `apitest list`
 
 ```text
-apitest list PATH [--env, -e ENV] [--mode MODE] [--tags A,B]
+apitest list PATH [--env, -e ENV] [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]
 ```
 
 Prints a table with ID, name, method, URL template, effective tags, dependencies and file. Filters
@@ -82,7 +82,8 @@ directory (it reads `.env` there and uses request variables plus `--var`/`--secr
 |---|---|---|
 | `-e, --env ENV` | `environments.default` | Environment to load |
 | `--mode MODE` | `full` | Tag mode: `smoke`, `regression`, `integration`, `full` |
-| `--tags A,B` | none | Comma-separated tags; all must be present |
+| `--include-tags A,B` / `--tags A,B` | none | Comma-separated or repeated tags; all must be present |
+| `--exclude-tags C,D` | none | Comma-separated or repeated tags; any match excludes the request |
 | `--workers N` | `settings.workers` (4) | Max concurrent requests (`N >= 1`) |
 | `--var NAME=VALUE` | none | Add or override a runtime variable; repeatable |
 | `--secret NAME=VALUE` | none | Override declared secrets or inject an undeclared one (non-empty); repeatable |
@@ -105,10 +106,17 @@ Without `--output`, reports go to `apitest-report.json`, `apitest-junit.xml` or
 | `full` | none |
 
 Tags are lowercased. A request's effective tags are the union of request `tags`, collection `tags`
-and collection-entry `tags`. `--mode` and `--tags` combine with AND: `--mode smoke --tags
-authentication` needs both. Dependencies of selected requests are added even if they don't carry
-the selected tags. If nothing matches, the command exits `1`; running a project with no enabled
-requests also exits `1`.
+and collection-entry `tags`. Include filters combine with AND: `--mode smoke --tags
+authentication` (or `--include-tags authentication`) needs both. Exclude filters combine with OR:
+any `--exclude-tags` match removes the request. Repeated flags and comma-separated values are
+accepted, e.g. `--include-tags smoke --include-tags auth` or `--exclude-tags slow,flaky`.
+Dependencies of selected requests are added even if they don't carry the selected tags, except
+that an excluded task is never run: any root requiring an excluded dependency is dropped too. Thus
+`--mode smoke --exclude-tags setup` skips smoke requests that depend on a `setup` task. Exclude-only
+filters (without mode/include tags) select everything not excluded. Environment selection
+(`-e/--env`) is independent from tag filtering: the environment chooses configuration, variables
+and secrets, while tags choose requests. If nothing matches, the command exits `1`; running a
+project with no enabled requests also exits `1`.
 
 ### Variable and secret precedence
 
@@ -135,6 +143,7 @@ uv run apitest run requests/login.yaml
 uv run apitest run ./api-project -e production
 uv run apitest run ./api-project --mode regression --workers 10
 uv run apitest run ./api-project --tags smoke,authentication
+uv run apitest run ./api-project --mode smoke --exclude-tags slow,flaky
 uv run apitest run ./api-project \
   -e production --var base_url=https://api.example.com \
   --report junit --output reports/junit.xml
@@ -149,7 +158,8 @@ uv run apitest run ./api-project --timeout 120 --fail-fast
 - The final summary goes to stdout: totals and duration, a per-request table, notes for non-passing
   requests, failure details and any timeout notice.
 - JSON fields: `schema_version`, `framework`, `project`, `environment`, `mode`, `tags_filter`,
-  `workers`, `started_at`, `duration_ms`, `status`, `timed_out`, `fail_fast_triggered`, `summary`
+  `exclude_tags_filter`, `workers`, `started_at`, `duration_ms`, `status`, `timed_out`,
+  `fail_fast_triggered`, `summary`
   and `tasks` (status, timings, redacted URL, attempts, response status, assertions, errors, skip
   reason).
 - JUnit uses `<testsuites>` / `<testsuite>` with tests, failures, errors, skipped, time and

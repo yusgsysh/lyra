@@ -132,6 +132,8 @@ class JUnitReporter(Reporter):
             ("apitest.version", __version__),
             ("environment", result.environment or ""),
             ("mode", result.mode or "full"),
+            ("tags", ",".join(result.tags_filter)),
+            ("exclude_tags", ",".join(result.exclude_tags_filter)),
             ("workers", str(result.workers)),
             ("timed_out", str(result.timed_out).lower()),
             ("fail_fast", str(result.fail_fast_triggered).lower()),

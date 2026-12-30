@@ -612,32 +612,59 @@ def select_tasks(
     *,
     mode: str | None = None,
     tags: str | list[str] | tuple[str, ...] | None = None,
+    exclude_tags: str | list[str] | tuple[str, ...] | None = None,
     include_dependencies: bool = True,
 ) -> list[TaskSpec]:
-    """Select tasks matching every required tag.
+    """Select tasks by include/exclude tag filters.
 
-    ``--mode`` only expands to tag names.  A comma-separated ``--tags`` list is
-    an AND filter.  Dependencies of selected tasks are included automatically
-    so the DAG remains executable.
+    ``--mode`` only expands to include tag names.  Include tags combine with
+    AND (every tag must be present); exclude tags are a hard OR exclusion (any
+    match removes the task).  Dependencies of selected tasks are included
+    automatically unless a required dependency is excluded, in which case the
+    dependent is dropped as well so the DAG remains executable and exclusions
+    are never bypassed.
     """
 
     required = required_tags(mode, tags)
-    if not required:
+    excluded = normalize_tag_filter(exclude_tags)
+    if not required and not excluded:
         return list(tasks)
-    selected_ids = {
-        task.task_id for task in tasks if all(tag in task.tags for tag in required)
+
+    excluded_ids = {
+        task.task_id for task in tasks if any(tag in task.tags for tag in excluded)
     }
-    if not selected_ids:
-        raise NoTasksSelectedError(
-            "No requests matched the filter: " + ", ".join(required)
-        )
-    if include_dependencies:
+    selected_ids = {
+        task.task_id
+        for task in tasks
+        if all(tag in task.tags for tag in required)
+        and task.task_id not in excluded_ids
+    }
+    if include_dependencies and selected_ids:
         by_id = {task.task_id: task for task in tasks}
-        stack = list(selected_ids)
-        while stack:
-            current = by_id[stack.pop()]
-            for dep in current.depends_on:
-                if dep.id not in selected_ids and dep.id in by_id:
-                    selected_ids.add(dep.id)
-                    stack.append(dep.id)
+        accepted: set[str] = set()
+        for root_id in selected_ids:
+            reachable: set[str] = {root_id}
+            stack = [root_id]
+            blocked = False
+            while stack:
+                current = stack.pop()
+                if current in excluded_ids:
+                    blocked = True
+                    break
+                for dep in by_id[current].depends_on:
+                    if dep.id in by_id and dep.id not in reachable:
+                        reachable.add(dep.id)
+                        stack.append(dep.id)
+            if not blocked:
+                accepted.update(reachable)
+        selected_ids = accepted
+    if not selected_ids:
+        filters: list[str] = []
+        if required:
+            filters.append("include: " + ", ".join(required))
+        if excluded:
+            filters.append("exclude: " + ", ".join(excluded))
+        raise NoTasksSelectedError(
+            "No requests matched the filter: " + "; ".join(filters)
+        )
     return [task for task in tasks if task.task_id in selected_ids]

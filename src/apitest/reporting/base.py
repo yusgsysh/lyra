@@ -114,6 +114,7 @@ def build_report_dict(result: RunResult, redactor: Redactor) -> dict[str, Any]:
         "environment": result.environment,
         "mode": result.mode,
         "tags_filter": list(result.tags_filter),
+        "exclude_tags_filter": list(result.exclude_tags_filter),
         "workers": result.workers,
         "started_at": iso_z(result.started_at),
         "duration_ms": round(result.duration_ms, 3),

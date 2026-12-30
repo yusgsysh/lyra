@@ -256,6 +256,19 @@ def test_modes_and_tags_are_pure_filters_with_dependency_closure() -> None:
     with pytest.raises(NoTasksSelectedError):
         select_tasks(tasks, tags="does-not-exist")
 
+    # Exclude filters are hard exclusions and apply to dependency closure too.
+    assert [t.task_id for t in select_tasks(tasks, mode="smoke", exclude_tags="auth")] == ["health"]
+    assert [t.task_id for t in select_tasks(tasks, exclude_tags="setup")] == [
+        "health",
+        "login",
+        "profile",
+    ]
+    assert [t.task_id for t in select_tasks(tasks, exclude_tags="smoke")] == ["setup", "admin"]
+    assert [t.task_id for t in select_tasks(tasks, exclude_tags="none")] == [t.task_id for t in tasks]
+    assert [t.task_id for t in select_tasks(tasks, exclude_tags="auth,admin")] == ["health", "setup"]
+    with pytest.raises(NoTasksSelectedError, match="exclude"):
+        select_tasks(tasks, tags="admin", exclude_tags="setup")
+
 
 def test_environment_inject_env_mapping_form() -> None:
     cfg = EnvironmentConfig.model_validate({"name": "x", "inject_env": {"local": "REMOTE"}})

@@ -141,7 +141,9 @@ requests:
 
 Paths resolve from the project root, not the collection directory. Entry `id` is the DAG and report
 ID. Effective tags are request tags + collection tags + entry tags, lowercased and de-duplicated.
-Duplicate task IDs, duplicate dependencies, unknown dependencies and cycles are errors.
+Environment selection (`-e/--env`) is independent from tags: it chooses configuration, variables
+and secrets, while tags filter which requests run. Duplicate task IDs, duplicate dependencies,
+unknown dependencies and cycles are errors.
 `enabled: false` removes an entry from the graph, so depending on it is an unknown-dependency error.
 
 ## Request file

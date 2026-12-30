@@ -455,7 +455,12 @@ def run_project():
     import logging
     import time as _time
 
-    from apitest.core.project import load_project, required_tags, select_tasks
+    from apitest.core.project import (
+        load_project,
+        normalize_tag_filter,
+        required_tags,
+        select_tasks,
+    )
     from apitest.engine.executor import build_run_setup
     from apitest.engine.scheduler import Scheduler
     from apitest.scripting.loader import ScriptLoader
@@ -467,6 +472,7 @@ def run_project():
         env=None,
         mode=None,
         tags=None,
+        exclude_tags=None,
         workers=4,
         cli_vars=None,
         cli_secrets=None,
@@ -476,7 +482,12 @@ def run_project():
         loaded=None,
     ):
         loaded = loaded or load_project(root, env_name=env)
-        tasks = select_tasks(loaded.tasks, mode=mode, tags=tags) if (mode or tags) else list(loaded.tasks)
+        if mode or tags or exclude_tags:
+            tasks = select_tasks(
+                loaded.tasks, mode=mode, tags=tags, exclude_tags=exclude_tags
+            )
+        else:
+            tasks = list(loaded.tasks)
         redactor = Redactor()
         logger = logging.getLogger("apitest.test.runner")
         logger.handlers.clear()
@@ -499,6 +510,7 @@ def run_project():
                 tasks,
                 mode=mode,
                 tags_filter=required_tags(mode, tags),
+                exclude_tags_filter=normalize_tag_filter(exclude_tags),
                 deadline=deadline,
             )
         return result, redactor, setup

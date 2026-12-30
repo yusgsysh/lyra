@@ -34,7 +34,7 @@ uv run apitest run example/requests/health.yaml
 |---|---|
 | `apitest init [DIR] [--name NAME]` | Create a starter project |
 | `apitest validate PATH [-e ENV]` | Check config, files, environments and dependencies |
-| `apitest list PATH [--mode MODE] [--tags A,B]` | List requests, tags and dependencies |
+| `apitest list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | List requests, tags and dependencies |
 | `apitest run PATH ...` | Run a project or a single request YAML |
 | `apitest import bruno SRC -o OUT` | Convert a Bruno collection |
 | `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert a Postman v2.1 collection |
@@ -52,9 +52,12 @@ uv run apitest run ./api-project \
 ```
 
 Modes are just tag filters: `smoke` picks `smoke`, `regression` picks `regression`,
-`integration` picks `integration`, and `full` picks everything. Passing `--tags smoke,authentication`
-requires every listed tag to be present. Exit code `0` means everything passed, `1` means a test or
-config failure, and `2` means bad CLI usage. All options are in [docs/cli.md](docs/cli.md).
+`integration` picks `integration`, and `full` picks everything. `--include-tags` (alias `--tags`)
+requires every listed tag to be present, while `--exclude-tags` removes any request carrying a
+listed tag and drops dependents that require an excluded dependency. Both accept comma-separated
+values or repeated flags. Environment selection (`--env`) is independent from tag filtering. Exit
+code `0` means everything passed, `1` means a test or config failure, and `2` means bad CLI usage.
+All options are in [docs/cli.md](docs/cli.md).
 
 ## A small project
 

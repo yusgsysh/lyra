@@ -56,6 +56,7 @@ class Scheduler:
         *,
         mode: str | None = None,
         tags_filter: list[str] | None = None,
+        exclude_tags_filter: list[str] | None = None,
         deadline: float | None = None,
     ) -> RunResult:
         """Execute the task DAG and return results in configuration order."""
@@ -229,6 +230,7 @@ class Scheduler:
             environment=self.setup.loaded.environment_name,
             mode=mode,
             tags_filter=list(tags_filter or []),
+            exclude_tags_filter=list(exclude_tags_filter or []),
             workers=self.max_workers,
             started_at=started_wall,
             duration_ms=(time.monotonic() - started_mono) * 1000.0,

@@ -158,8 +158,8 @@ second credential to `APITEST_SECRETS_PASSPHRASE` and provide `secrets.enc` to t
   extraction or dependency error. A task with both counts under errors, and failed assertion details
   stay in the error text.
 - `SKIPPED` and `CANCELLED` become `<skipped>`.
-- Properties include `apitest.version`, `environment`, `mode`, `workers`, `timed_out` and
-  `fail_fast`.
+- Properties include `apitest.version`, `environment`, `mode`, `tags`, `exclude_tags`, `workers`,
+  `timed_out` and `fail_fast`.
 - All text is redacted before XML escaping.
 
 ## Troubleshooting
@@ -169,6 +169,6 @@ second credential to `APITEST_SECRETS_PASSPHRASE` and provide `secrets.enc` to t
 | `No secrets passphrase provided` | Set `APITEST_SECRETS_PASSPHRASE` or `APITEST_SECRETS_PASSPHRASE_FILE` |
 | `Failed to decrypt secrets file ...` | Wrong passphrase or corrupted file; restore `secrets.enc` |
 | `Secret 'x' requires environment variable 'Y'` | Add `Y` to the job environment |
-| `No requests matched the filter` | Check tags with `apitest list ... --mode/--tags` |
+| `No requests matched the filter` | Check tags with `apitest list ... --mode/--include-tags/--exclude-tags` |
 | `Run timeout exceeded` | Raise `--timeout` or per-request timeouts, or inspect slow requests |
 | JUnit file missing from artifacts | Make sure the report step writes it and upload runs unconditionally |

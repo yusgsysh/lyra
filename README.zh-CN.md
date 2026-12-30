@@ -33,7 +33,7 @@ uv run apitest run example/requests/health.yaml
 |---|---|
 | `apitest init [DIR] [--name NAME]` | 生成项目骨架 |
 | `apitest validate PATH [-e ENV]` | 检查配置、文件、环境和依赖 |
-| `apitest list PATH [--mode MODE] [--tags A,B]` | 列出请求、标签和依赖 |
+| `apitest list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | 列出请求、标签和依赖 |
 | `apitest run PATH ...` | 运行项目或单个请求 YAML |
 | `apitest import bruno SRC -o OUT` | 转换 Bruno collection |
 | `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | 转换 Postman v2.1 collection |
@@ -51,9 +51,10 @@ uv run apitest run ./api-project \
 ```
 
 模式其实就是标签筛选：`smoke` 选带 `smoke` 的请求，`regression` 选 `regression`，
-`integration` 选 `integration`，`full` 全选。`--tags smoke,authentication` 要求同时带上所有列出的
-标签。退出码 `0` 表示全部通过，`1` 表示测试或配置出错，`2` 表示命令行用法不对。完整参数见
-[docs/cli.md](docs/cli.md)。
+`integration` 选 `integration`，`full` 全选。`--include-tags`（别名 `--tags`）要求同时带上所有列出的
+标签；`--exclude-tags` 会排除带有任一列出标签的请求，如果被排除的请求是其他请求的依赖，依赖方也会被
+移除。两者都可以用逗号分隔或重复传参。环境选择（`--env`）与标签过滤相互独立。退出码 `0` 表示全部
+通过，`1` 表示测试或配置出错，`2` 表示命令行用法不对。完整参数见 [docs/cli.md](docs/cli.md)。
 
 ## 一个最小项目
 

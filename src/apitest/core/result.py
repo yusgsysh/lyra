@@ -116,6 +116,7 @@ class RunResult:
     tasks: list[TaskResult]
     timed_out: bool = False
     fail_fast_triggered: bool = False
+    exclude_tags_filter: list[str] = field(default_factory=list)
 
     @property
     def passed_count(self) -> int:

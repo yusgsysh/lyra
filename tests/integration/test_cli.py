@@ -128,9 +128,21 @@ def test_list_mode_and_tag_filters(http_project, make_request) -> None:
     both = invoke("list", root, "--tags", "smoke,auth")
     assert both.exit_code == 0
     assert "smoke_auth_login" in both.output and "smoke_health" not in both.output
+    included = invoke("list", root, "--include-tags", "smoke,auth")
+    assert included.exit_code == 0
+    assert "smoke_auth_login" in included.output and "smoke_health" not in included.output
+    excluded = invoke("list", root, "--mode", "smoke", "--exclude-tags", "auth")
+    assert excluded.exit_code == 0
+    assert "smoke_health" in excluded.output
+    assert "smoke_auth_login" not in excluded.output and "admin_setup" not in excluded.output
+    excluded_only = invoke("list", root, "--exclude-tags", "smoke,auth")
+    assert excluded_only.exit_code == 0
+    assert "admin_setup" in excluded_only.output and "smoke_health" not in excluded_only.output
     assert invoke("list", root, "--mode", "invalid").exit_code == 2
     none = invoke("list", root, "--tags", "does-not-exist")
     assert none.exit_code == 1 and "No requests matched" in none.output
+    none_excluded = invoke("list", root, "--tags", "admin", "--exclude-tags", "admin")
+    assert none_excluded.exit_code == 1 and "No requests matched" in none_excluded.output
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +344,18 @@ def test_run_environment_selection_cli_vars_and_tag_filters(http_project, make_r
     assert [task["id"] for task in json.loads(auth_out.read_text())["tasks"]] == ["auth_req"]
     admin = invoke("run", root, "-e", "prod", "--tags", "admin")
     assert admin.exit_code == 0, admin.output
+
+    # --include-tags is an alias; --exclude-tags removes matching requests and is reported.
+    excluded_out = tmp_path / "excluded.json"
+    excluded_run = invoke(
+        "run", root, "-e", "prod", "--include-tags", "smoke", "--exclude-tags", "auth",
+        "--report", "json", "--output", excluded_out,
+    )
+    assert excluded_run.exit_code == 0, excluded_run.output
+    excluded_data = json.loads(excluded_out.read_text())
+    assert excluded_data["tags_filter"] == ["smoke"]
+    assert excluded_data["exclude_tags_filter"] == ["auth"]
+    assert [task["id"] for task in excluded_data["tasks"]] == ["health"]
 
     # --var overrides environment variables and URL templates.
     var_out = tmp_path / "var.json"

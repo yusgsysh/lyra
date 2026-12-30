@@ -24,6 +24,7 @@ from apitest.core.exceptions import (
 from apitest.core.project import (
     PROJECT_FILE,
     load_project,
+    normalize_tag_filter,
     required_tags,
     select_tasks,
     validate_project,
@@ -249,7 +250,17 @@ def list_command(
     mode: Optional[str] = typer.Option(
         None, "--mode", help="Built-in tag mode: smoke, regression, integration, full."
     ),
-    tags: Optional[str] = typer.Option(None, "--tags", help="Comma-separated tags (all required)."),
+    tags: list[str] = typer.Option(
+        [],
+        "--tags",
+        "--include-tags",
+        help="Tags to include (comma-separated or repeatable; all required).",
+    ),
+    exclude_tags: list[str] = typer.Option(
+        [],
+        "--exclude-tags",
+        help="Tags to exclude (comma-separated or repeatable; any match excludes the request).",
+    ),
 ) -> None:
     """List requests in a project or request file."""
 
@@ -259,7 +270,7 @@ def list_command(
         raise typer.BadParameter(exc.message, param_hint="'--mode'") from exc
     try:
         loaded = load_project(path, env_name=env)
-        tasks = select_tasks(loaded.tasks, mode=mode, tags=tags)
+        tasks = select_tasks(loaded.tasks, mode=mode, tags=tags, exclude_tags=exclude_tags)
     except ApitestError as exc:
         _echo_error(exc.message)
         raise typer.Exit(code=1) from exc
@@ -323,7 +334,17 @@ def run(
     mode: Optional[str] = typer.Option(
         None, "--mode", help="Built-in tag mode: smoke, regression, integration, full."
     ),
-    tags: Optional[str] = typer.Option(None, "--tags", help="Comma-separated tags; all must match."),
+    tags: list[str] = typer.Option(
+        [],
+        "--tags",
+        "--include-tags",
+        help="Tags to include (comma-separated or repeatable; all required).",
+    ),
+    exclude_tags: list[str] = typer.Option(
+        [],
+        "--exclude-tags",
+        help="Tags to exclude (comma-separated or repeatable; any match excludes the request).",
+    ),
     workers: Optional[int] = typer.Option(None, "--workers", help="Maximum concurrent requests."),
     var: list[str] = typer.Option(
         [], "--var", help="Override a variable: NAME=VALUE (repeatable, runtime scope)."
@@ -369,7 +390,7 @@ def run(
 
     try:
         loaded = load_project(path, env_name=env)
-        tasks = select_tasks(loaded.tasks, mode=mode, tags=tags)
+        tasks = select_tasks(loaded.tasks, mode=mode, tags=tags, exclude_tags=exclude_tags)
     except ApitestError as exc:
         _echo_error(exc.message)
         raise typer.Exit(code=1) from exc
@@ -381,6 +402,7 @@ def run(
     logger = configure_logging(redactor, verbose=verbose)
     effective_workers = workers if workers is not None else loaded.config.settings.workers
     required = required_tags(mode, tags)
+    excluded = normalize_tag_filter(exclude_tags)
 
     with ScriptLoader(loaded.root) as loader:
         try:
@@ -402,6 +424,7 @@ def run(
             tasks,
             mode=mode,
             tags_filter=required,
+            exclude_tags_filter=excluded,
             deadline=deadline,
         )
 

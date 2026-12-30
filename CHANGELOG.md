@@ -38,7 +38,9 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Declarative assertions (status, JSON path operators, headers, response time) and response
   extraction; Python `test(ctx)` assertions.
 - Tag/mode selection: built-in `smoke`, `regression`, `integration`, `full` as pure tag filters,
-  custom comma-separated AND tags, dependency closure.
+  per-request/collection/collection-entry tags, runtime `--include-tags`/`--tags` (AND) and
+  `--exclude-tags` (OR, hard exclusion including dependency closure), dependency closure.
+  Environment selection remains independent from tag filtering.
 - Reports: Rich terminal summary, structured JSON, JUnit XML (failures/errors/skipped, properties,
   durations, redaction) and self-contained HTML using table layouts and inline styles compatible
   with browsers and Microsoft Outlook.

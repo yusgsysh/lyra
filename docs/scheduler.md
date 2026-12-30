@@ -98,7 +98,8 @@ A task passes only when its error list is empty and every assertion passed, incl
 4. If any dependency isn't `PASSED`, the task becomes `SKIPPED` with a reason like
    `Skipped because dependency 'login' FAILED`. Skips propagate down the chain.
 5. A failure doesn't stop unrelated work.
-6. Filtering by mode or tags pulls in dependencies automatically.
+6. Filtering by mode or include tags pulls in dependencies automatically; if a dependency matches
+   an exclude tag, the dependent task is dropped from selection instead of bypassing the exclusion.
 7. A dependency can fail while building inputs (missing mapped output). That records `FAILED` with
    category `dependency` and zero HTTP attempts; descendants are skipped.
 8. Results are listed in configuration order, not completion order.
