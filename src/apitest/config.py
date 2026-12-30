@@ -583,6 +583,7 @@ class ProjectConfig(StrictModel):
     version: Literal["1"]
     name: str = Field(min_length=1)
     description: str | None = None
+    infer_dependencies: bool = True
     settings: Settings = Field(default_factory=Settings)
     variables: dict[str, Any] = Field(default_factory=dict)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)

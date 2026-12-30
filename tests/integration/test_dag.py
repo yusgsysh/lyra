@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from apitest.core.exceptions import CycleError, MissingDependencyError
-from apitest.core.project import load_project
+from apitest.core.project import load_project, select_tasks
 from apitest.core.result import TaskStatus
 
 
@@ -370,3 +370,155 @@ def test_duplicate_task_id_rejected(http_project, make_request, tmp_path) -> Non
     )
     with pytest.raises(ConfigError, match="[Dd]uplicate"):
         validate_project(root)
+
+
+def test_dependency_inferred_from_variable_reference_by_default(http_project, run_project, make_request) -> None:
+    requests = [
+        make_request(
+            "login",
+            method="POST",
+            url="{{base_url}}/login",
+            request_extra={"body": {"username": "demo", "password": "demo-pass"}},
+            assertions=[{"status": 200}],
+            extract={"access_token": "$.data.access_token"},
+        ),
+        make_request(
+            "profile",
+            url="{{base_url}}/bearer",
+            request_extra={"auth": {"type": "bearer", "token": "{{access_token}}"}},
+            tags=["profile"],
+            assertions=[{"status": 200}, {"json": {"path": "authenticated", "equals": True}}],
+        ),
+    ]
+    root = http_project(requests)
+    loaded = load_project(root)
+    by_id = {task.task_id: task for task in loaded.tasks}
+    inferred = by_id["profile"].depends_on
+    assert len(inferred) == 1
+    assert inferred[0].id == "login"
+    assert inferred[0].outputs == {"access_token": "access_token"}
+
+    result, _r, _s = run_project(root, loaded=loaded)
+    assert result.success, [(t.task_id, t.status, t.errors) for t in result.tasks]
+    assert {t.task_id: t.status for t in result.tasks} == {
+        "login": TaskStatus.PASSED,
+        "profile": TaskStatus.PASSED,
+    }
+
+    # Filtering still pulls in the inferred dependency.
+    selected = select_tasks(loaded.tasks, tags="profile")
+    assert [task.task_id for task in selected] == ["login", "profile"]
+
+
+def test_dependency_inference_can_be_disabled(http_project, run_project, make_request) -> None:
+    requests = [
+        make_request(
+            "login",
+            method="POST",
+            url="{{base_url}}/login",
+            request_extra={"body": {"username": "demo", "password": "demo-pass"}},
+            assertions=[{"status": 200}],
+            extract={"access_token": "$.data.access_token"},
+        ),
+        make_request(
+            "profile",
+            url="{{base_url}}/bearer",
+            request_extra={"auth": {"type": "bearer", "token": "{{access_token}}"}},
+            assertions=[{"status": 200}],
+        ),
+    ]
+    root = http_project(requests, project_extra={"infer_dependencies": False})
+    loaded = load_project(root)
+    by_id = {task.task_id: task for task in loaded.tasks}
+    assert by_id["profile"].depends_on == []
+
+    result, _r, _s = run_project(root, loaded=loaded)
+    statuses = {t.task_id: t.status for t in result.tasks}
+    assert statuses["login"] is TaskStatus.PASSED
+    assert statuses["profile"] is TaskStatus.FAILED
+
+
+def test_dependency_inference_ignores_variables_defined_in_higher_scopes(
+    http_project, make_request
+) -> None:
+    def build(
+        *,
+        project_variables: dict | None = None,
+        env_variables: dict | None = None,
+        request_extra: dict | None = None,
+    ):
+        requests = [
+            make_request(
+                "login",
+                method="POST",
+                url="{{base_url}}/login",
+                request_extra={"body": {"username": "demo", "password": "demo-pass"}},
+                extract={"access_token": "$.data.access_token"},
+            ),
+            make_request(
+                "profile",
+                url="{{base_url}}/bearer",
+                request_extra={"auth": {"type": "bearer", "token": "{{access_token}}"}},
+                assertions=[{"status": 200}],
+                **(request_extra or {}),
+            ),
+        ]
+        root = http_project(
+            requests,
+            project_variables=project_variables,
+            env_variables=env_variables,
+        )
+        loaded = load_project(root)
+        return {task.task_id: task for task in loaded.tasks}["profile"].depends_on
+
+    assert build(project_variables={"access_token": "tok-123"}) == []
+    assert build(env_variables={"access_token": "tok-123"}) == []
+    assert build(request_extra={"variables": {"access_token": "tok-123"}}) == []
+
+
+def test_dependency_inference_groups_outputs_and_skips_ambiguous_or_explicit_edges(
+    http_project, make_request
+) -> None:
+    root = http_project(
+        [
+            make_request("p1", extract={"a": "$.a", "b": "$.b"}),
+            make_request("p2", extract={"c": "$.c"}),
+            make_request("client", url="{{base_url}}/echo?a={{a}}&b={{b}}&c={{c}}"),
+        ]
+    )
+    loaded = load_project(root)
+    client = {task.task_id: task for task in loaded.tasks}["client"]
+    assert [(dep.id, dep.outputs) for dep in client.depends_on] == [
+        ("p1", {"a": "a", "b": "b"}),
+        ("p2", {"c": "c"}),
+    ]
+
+    ambiguous_root = http_project(
+        [
+            make_request("p1", extract={"token": "$.a"}),
+            make_request("p2", extract={"token": "$.b"}),
+            make_request("client", url="{{base_url}}/echo?t={{token}}"),
+        ],
+        project_extra={"name": "Ambiguous Project"},
+    )
+    ambiguous = {task.task_id: task for task in load_project(ambiguous_root).tasks}["client"]
+    assert ambiguous.depends_on == []
+
+    explicit_root = http_project(
+        [
+            make_request("p1", extract={"a": "$.a"}),
+            make_request("client", url="{{base_url}}/echo?a={{a}}"),
+        ],
+        entries=[
+            {"id": "p1", "file": "requests/p1.yaml"},
+            {
+                "id": "client",
+                "file": "requests/client.yaml",
+                "depends_on": [{"id": "p1", "outputs": {"other": "a"}}],
+            },
+        ],
+    )
+    explicit = {task.task_id: task for task in load_project(explicit_root).tasks}["client"]
+    assert [(dep.id, dep.outputs) for dep in explicit.depends_on] == [
+        ("p1", {"other": "a"})
+    ]

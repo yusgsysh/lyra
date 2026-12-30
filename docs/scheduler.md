@@ -27,6 +27,25 @@ requests:
     file: requests/health.yaml
 ```
 
+## Inferred dependencies
+
+When `project.yaml` keeps `infer_dependencies: true` (the default), loading scans each request's
+rendered configuration for `{{variable}}` references. If a referenced name is not defined in the
+request, collection, environment or global scope and exactly one other enabled task extracts that
+name, an edge is added: `depends_on: {id: producer, outputs: {name: name}}`.
+
+```yaml
+# project.yaml
+infer_dependencies: true
+```
+
+Explicit `depends_on` entries always win; a producer already listed for the task is not added
+again. If two tasks extract the same variable name, nothing is inferred for that name. Variables
+referenced only from Python hooks, dynamic script writes, CLI `--var`/`--secret` values and
+cookie-only dependencies (for example `session_start` -> `session_check`) still need explicit
+`depends_on`. Inferred edges participate in validation, `list`, tag/mode dependency closure and
+execution exactly like declared edges.
+
 ## Validation
 
 `DependencyGraph` rejects the project before any request runs (exit `1`):

@@ -156,6 +156,11 @@ requests:
     file: requests/health.yaml
 ```
 
+By default (`infer_dependencies: true`), dependencies are also inferred from `{{variable}}`
+references: a request that uses a variable extracted by exactly one other task gets a matching
+`depends_on` edge automatically. Set `infer_dependencies: false` in `project.yaml` to require
+explicit declarations.
+
 A task with `depends_on: [login]` inherits the dependency's runtime variables and cookies. `outputs`
 maps extracted values from a dependency to variables on the child. When several dependencies set
 the same variable, the last one listed in the config wins (not the last one to finish), and CLI

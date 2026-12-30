@@ -525,6 +525,7 @@ def http_project(project_factory, api_server):
         dotenv: str | None = None,
         settings: dict | None = None,
         project_variables: dict | None = None,
+        project_extra: dict | None = None,
         env_name: str = "test",
     ) -> Path:
         files: dict[str, Any] = {}
@@ -537,6 +538,8 @@ def http_project(project_factory, api_server):
         }
         if project_variables:
             project["variables"] = project_variables
+        if project_extra:
+            project.update(project_extra)
         files["project.yaml"] = project
         env: dict[str, Any] = {
             "version": "1",

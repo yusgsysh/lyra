@@ -27,6 +27,7 @@ from apitest.engine.dependency import validate_dependencies
 from apitest.utils.paths import find_project_root, resolve_project_path
 from apitest.utils.redaction import is_sensitive_key
 from apitest.variables.environment import EnvValue, build_environment_values, load_dotenv_file
+from apitest.variables.interpolation import extract_variable_names
 from apitest.variables.manager import Scope, VariableEntry
 
 PROJECT_FILE = "project.yaml"
@@ -167,7 +168,74 @@ def _relative_display(root: Path, path: Path) -> str:
         return str(path)
 
 
-def _load_tasks(root: Path, config: ProjectConfig) -> list[TaskSpec]:
+def _referenced_variables(task: TaskSpec) -> list[str]:
+    """Return template variable names referenced by the rendered request spec.
+
+    Only values are scanned: mapping keys (header/param/JSON field names) are
+    never rendered by ``render_request``.
+    """
+
+    names: list[str] = []
+
+    def walk(value: object) -> None:
+        if isinstance(value, str):
+            for name in extract_variable_names(value):
+                if name not in names:
+                    names.append(name)
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item)
+
+    walk(task.request.request.model_dump(by_alias=True))
+    return names
+
+
+def _infer_dependencies(tasks: list[TaskSpec], *, defined_variables: set[str]) -> None:
+    """Add ``depends_on`` edges for variables extracted by a unique other task.
+
+    Variables already defined in the request, collection, environment or global
+    scopes are ignored. Ambiguous producers and producers already listed
+    explicitly in ``depends_on`` are left alone.
+    """
+
+    producers: dict[str, list[str]] = {}
+    for task in tasks:
+        for name in task.request.extract:
+            producers.setdefault(name, []).append(task.task_id)
+    task_order = {task.task_id: index for index, task in enumerate(tasks)}
+    for task in tasks:
+        defined = (
+            defined_variables
+            | set(task.collection_variables)
+            | set(task.request.variables)
+        )
+        explicit_ids = {dep.id for dep in task.depends_on}
+        inferred: dict[str, list[str]] = {}
+        for name in _referenced_variables(task):
+            if name in defined:
+                continue
+            owners = producers.get(name, [])
+            if len(owners) != 1:
+                continue
+            owner = owners[0]
+            if owner == task.task_id or owner in explicit_ids:
+                continue
+            inferred.setdefault(owner, []).append(name)
+        for owner in sorted(inferred, key=task_order.__getitem__):
+            task.depends_on.append(
+                DependencySpec(id=owner, outputs={name: name for name in inferred[owner]})
+            )
+
+
+def _load_tasks(
+    root: Path,
+    config: ProjectConfig,
+    *,
+    defined_variables: set[str] | None = None,
+) -> list[TaskSpec]:
     tasks: list[TaskSpec] = []
     seen_ids: dict[str, str] = {}
     for reference in config.collections:
@@ -205,6 +273,11 @@ def _load_tasks(root: Path, config: ProjectConfig) -> list[TaskSpec]:
                     file=_relative_display(root, request_path),
                 )
             )
+    if config.infer_dependencies:
+        _infer_dependencies(
+            tasks,
+            defined_variables=(defined_variables or set()) | set(config.variables),
+        )
     validate_dependencies(
         [task.task_id for task in tasks],
         {task.task_id: task.depends_on for task in tasks},
@@ -224,7 +297,7 @@ def _load_directory_project(root: Path, env_name: str | None) -> LoadedProject:
         environment, _relative = _load_environment_config(root, config, selected_env)
     env_entries, dotenv = _environment_entries(root, config, selected_env, environment)
     secrets_file = resolve_project_path(root, config.settings.secrets_file)
-    tasks = _load_tasks(root, config)
+    tasks = _load_tasks(root, config, defined_variables=set(env_entries))
     return LoadedProject(
         root=root,
         config=config,

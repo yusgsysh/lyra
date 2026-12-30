@@ -32,6 +32,8 @@ adheres to [Semantic Versioning](https://semver.org/).
   concurrency, automatic runtime/cookie inheritance, explicit output mappings, deterministic
   declaration-order conflict resolution, per-chain context/cookie isolation, skip propagation,
   independent-task continuation, `--timeout` cancellation and `--fail-fast`.
+- Dependency inference from `{{variable}}` references (`project.yaml` `infer_dependencies`, default
+  `true`), skipping variables supplied by higher configuration scopes and ambiguous producers.
 - Declarative assertions (status, JSON path operators, headers, response time) and response
   extraction; Python `test(ctx)` assertions.
 - Tag/mode selection: built-in `smoke`, `regression`, `integration`, `full` as pure tag filters,

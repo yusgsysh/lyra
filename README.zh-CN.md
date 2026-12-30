@@ -153,6 +153,10 @@ requests:
     file: requests/health.yaml
 ```
 
+默认开启 `infer_dependencies: true`，会根据 `{{variable}}` 引用自动推断依赖：请求引用的变量如果只由
+另一个启用任务提取，会自动补上对应的 `depends_on` 边。在 `project.yaml` 中设为 `false` 可关闭，要求
+全部显式声明。脚本里读取的变量和仅靠 Cookie 传递的依赖仍需手写 `depends_on`。
+
 写 `depends_on: [login]` 的任务会继承 login 的运行时变量和 Cookie。`outputs` 把依赖任务提取出来的值
 映射成子任务的变量。多个依赖设置了同一个变量时，按配置里声明的顺序覆盖，谁最后跑完不影响结果；
 命令行传入的 `--var` 不会被覆盖。每个任务都有自己独立的变量、Cookie、HTTP 客户端和 `ctx.data`。
