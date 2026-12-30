@@ -9,14 +9,14 @@ request:
   method: GET
   url: "{{base_url}}/get"
   params:
-    source: apitest
+    source: lyra
   timeout: 15
 
 assertions:
   - status: 200
   - json:
       path: args.source
-      equals: apitest
+      equals: lyra
   - header:
       name: Content-Type
       contains: application/json

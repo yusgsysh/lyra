@@ -1,7 +1,7 @@
 # Copy to azure-pipelines.yml in your repository (or include it as a template).
-# This pipeline runs API tests from a native apitest project in ./api-project.
+# This pipeline runs API tests from a native lyra project in ./api-project.
 #
-# Define API_SECRET and, when using secrets.enc, APITEST_SECRETS_PASSPHRASE as
+# Define API_SECRET and, when using secrets.enc, LYRA_SECRETS_PASSPHRASE as
 # secret variables in the pipeline UI or a variable group. Azure DevOps does
 # not export secret variables to the process environment automatically, so
 # the run step maps them explicitly with env:.
@@ -26,8 +26,8 @@ stages:
   - stage: APITests
     displayName: API Tests
     jobs:
-      - job: apitest
-        displayName: apitest
+      - job: lyra
+        displayName: lyra
         timeoutInMinutes: 15
         steps:
           - checkout: self
@@ -57,11 +57,11 @@ stages:
           - bash: uv sync --frozen
             displayName: Install dependencies
 
-          - bash: uv run apitest validate $(API_PROJECT) --env staging
+          - bash: uv run lyra validate $(API_PROJECT) --env staging
             displayName: Validate configuration
 
           - bash: |
-              uv run apitest run $(API_PROJECT) \
+              uv run lyra run $(API_PROJECT) \
                 --env staging \
                 --workers 10 \
                 --timeout 600 \
@@ -70,7 +70,7 @@ stages:
             displayName: Run API tests
             env:
               API_SECRET: $(API_SECRET)
-              APITEST_SECRETS_PASSPHRASE: $(APITEST_SECRETS_PASSPHRASE)
+              LYRA_SECRETS_PASSPHRASE: $(LYRA_SECRETS_PASSPHRASE)
 
           - task: PublishTestResults@2
             displayName: Publish JUnit results
@@ -78,7 +78,7 @@ stages:
             inputs:
               testResultsFormat: JUnit
               testResultsFiles: reports/junit.xml
-              testRunTitle: apitest - $(Agent.JobName)
+              testRunTitle: lyra - $(Agent.JobName)
               failTaskOnFailedTests: false
 
           - task: PublishPipelineArtifact@1

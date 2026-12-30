@@ -52,7 +52,7 @@ class TestServer(ThreadingHTTPServer):
 
 class TestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ApitestTestServer/1.0"
+    server_version = "LyraTestServer/1.0"
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
@@ -455,16 +455,16 @@ def run_project():
     import logging
     import time as _time
 
-    from apitest.core.project import (
+    from lyra.core.project import (
         load_project,
         normalize_tag_filter,
         required_tags,
         select_tasks,
     )
-    from apitest.engine.executor import build_run_setup
-    from apitest.engine.scheduler import Scheduler
-    from apitest.scripting.loader import ScriptLoader
-    from apitest.utils.redaction import Redactor
+    from lyra.engine.executor import build_run_setup
+    from lyra.engine.scheduler import Scheduler
+    from lyra.scripting.loader import ScriptLoader
+    from lyra.utils.redaction import Redactor
 
     def run(
         root,
@@ -489,7 +489,7 @@ def run_project():
         else:
             tasks = list(loaded.tasks)
         redactor = Redactor()
-        logger = logging.getLogger("apitest.test.runner")
+        logger = logging.getLogger("lyra.test.runner")
         logger.handlers.clear()
         logger.addHandler(logging.NullHandler())
         logger.propagate = False

@@ -6,21 +6,21 @@ from pathlib import Path
 
 import pytest
 
-from apitest.config import SecretRef
-from apitest.core.exceptions import (
+from lyra.config import SecretRef
+from lyra.core.exceptions import (
     SecretNotFoundError,
     SecretsDecryptError,
     SecretsError,
     SecretsFileError,
 )
-from apitest.core.secrets import (
+from lyra.core.secrets import (
     PBKDF2_ITERATIONS,
     PASSPHRASE_ENV,
     SecretManager,
     SecretsStore,
     resolve_passphrase,
 )
-from apitest.utils.redaction import Redactor
+from lyra.utils.redaction import Redactor
 
 
 def _store(path: Path) -> SecretsStore:
@@ -84,7 +84,7 @@ def test_create_and_missing_file_errors(tmp_path: Path) -> None:
 
 def test_passphrase_resolution_from_env_and_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(PASSPHRASE_ENV, raising=False)
-    monkeypatch.delenv("APITEST_SECRETS_PASSPHRASE_FILE", raising=False)
+    monkeypatch.delenv("LYRA_SECRETS_PASSPHRASE_FILE", raising=False)
     # Non-interactive without env must fail with a helpful message.
     with pytest.raises(SecretsError, match=PASSPHRASE_ENV):
         resolve_passphrase(None, prompt=False)
@@ -93,7 +93,7 @@ def test_passphrase_resolution_from_env_and_file(tmp_path: Path, monkeypatch: py
     monkeypatch.delenv(PASSPHRASE_ENV)
     pass_file = tmp_path / "pass.txt"
     pass_file.write_text("from-file\n")
-    monkeypatch.setenv("APITEST_SECRETS_PASSPHRASE_FILE", str(pass_file))
+    monkeypatch.setenv("LYRA_SECRETS_PASSPHRASE_FILE", str(pass_file))
     assert resolve_passphrase(None) == "from-file"
     assert resolve_passphrase("explicit") == "explicit"
     assert PBKDF2_ITERATIONS >= 600_000
@@ -158,7 +158,7 @@ def test_secret_manager_failure_modes(tmp_path: Path, monkeypatch: pytest.Monkey
     path = tmp_path / "secrets.enc"
     SecretsStore.create(path, "pw", iterations=100_000)
     monkeypatch.delenv(PASSPHRASE_ENV, raising=False)
-    monkeypatch.delenv("APITEST_SECRETS_PASSPHRASE_FILE", raising=False)
+    monkeypatch.delenv("LYRA_SECRETS_PASSPHRASE_FILE", raising=False)
     with pytest.raises(SecretsError, match=PASSPHRASE_ENV):
         SecretManager.load(
             root=tmp_path,

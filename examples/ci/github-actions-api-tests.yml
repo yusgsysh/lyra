@@ -1,5 +1,5 @@
 # Copy to .github/workflows/api-tests.yml in your repository.
-# This workflow runs API tests from a native apitest project in ./api-project.
+# This workflow runs API tests from a native lyra project in ./api-project.
 name: API Tests
 
 on:
@@ -25,13 +25,13 @@ jobs:
         run: uv sync --frozen
 
       - name: Validate configuration
-        run: uv run apitest validate ./api-project --env staging
+        run: uv run lyra validate ./api-project --env staging
 
       - name: Run API tests
         env:
           API_SECRET: ${{ secrets.API_SECRET }}
         run: |
-          uv run apitest run ./api-project \
+          uv run lyra run ./api-project \
             --env staging \
             --workers 10 \
             --timeout 600 \

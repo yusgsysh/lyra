@@ -24,7 +24,7 @@ jobs:
         run: uv run pytest
 
       - name: Validate example project
-        run: uv run apitest validate ./example
+        run: uv run lyra validate ./example
 
       - name: List example requests
-        run: uv run apitest list ./example
+        run: uv run lyra list ./example

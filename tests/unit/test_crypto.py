@@ -8,8 +8,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from apitest.core.exceptions import CryptoError, DecodingError, KeyLoadError
-from apitest.crypto import (
+from lyra.core.exceptions import CryptoError, DecodingError, KeyLoadError
+from lyra.crypto import (
     SecurityWarning,
     aes_decrypt,
     aes_encrypt,
@@ -36,7 +36,7 @@ from apitest.crypto import (
     url_decode,
     url_encode,
 )
-from apitest.scripting.crypto import CryptoKit
+from lyra.scripting.crypto import CryptoKit
 
 
 @pytest.fixture(scope="module")

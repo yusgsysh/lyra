@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from apitest.core.exceptions import ConfigError, ImportFailedError
-from apitest.core.project import validate_project
-from apitest.importers.base import MigrationStatus, write_imported_project
-from apitest.importers.bruno import BrunoImporter, parse_bru_blocks
-from apitest.importers.postman import PostmanImporter
+from lyra.core.exceptions import ConfigError, ImportFailedError
+from lyra.core.project import validate_project
+from lyra.importers.base import MigrationStatus, write_imported_project
+from lyra.importers.bruno import BrunoImporter, parse_bru_blocks
+from lyra.importers.postman import PostmanImporter
 
 
 def read_yaml(path: Path):
@@ -769,7 +769,7 @@ def test_postman_environment_only_and_errors(tmp_path: Path) -> None:
 
 
 def test_import_result_finalize_and_migration_report_api() -> None:
-    from apitest.importers.base import ImportResult, MigrationReport
+    from lyra.importers.base import ImportResult, MigrationReport
 
     report = MigrationReport("test", "source")
     report.add(MigrationStatus.CONVERTED, "x", "a", "done")

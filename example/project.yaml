@@ -1,6 +1,6 @@
 version: "1"
 name: Example API Tests
-description: Self-contained apitest showcase against httpbin.org
+description: Self-contained lyra showcase against httpbin.org
 
 settings:
   timeout: 20

@@ -1,6 +1,6 @@
 # DAG scheduler
 
-A collection lists requests with optional `depends_on` edges. `apitest` builds and validates the
+A collection lists requests with optional `depends_on` edges. `lyra` builds and validates the
 graph before running anything, then executes ready tasks with a bounded thread pool.
 
 ```yaml

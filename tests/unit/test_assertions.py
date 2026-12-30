@@ -5,15 +5,15 @@ import json
 
 import pytest
 
-from apitest.config import AssertionSpec
-from apitest.core.assertions import (
+from lyra.config import AssertionSpec
+from lyra.core.assertions import (
     evaluate_assertion,
     evaluate_assertions,
     extract_value,
     lookup_json_path,
 )
-from apitest.core.exceptions import ExtractionError, ResponseDecodeError
-from apitest.core.response import Response, ResponseHeaders
+from lyra.core.exceptions import ExtractionError, ResponseDecodeError
+from lyra.core.response import Response, ResponseHeaders
 
 
 def make_response(

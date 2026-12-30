@@ -10,8 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Native YAML project format (`version: "1"`) with strict Pydantic schemas, duplicate-key
-  detection, frozen configuration, clear validation errors and `apitest validate`.
-- CLI (`apitest`): `init`, `validate`, `list`, `run`, `import bruno`, `import postman`, and
+  detection, frozen configuration, clear validation errors and `lyra validate`.
+- CLI (`lyra`): `init`, `validate`, `list`, `run`, `import bruno`, `import postman`, and
   `secrets init|set|list|delete`.
 - Five-scope variable system (`request > runtime > collection > environment > global`) with
   `{{variable}}` interpolation, nested resolution, cycle/undefined detection, origin tracking,

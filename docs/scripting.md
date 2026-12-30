@@ -115,7 +115,7 @@ Variables in the method, URL, headers, params, cookies, body and auth are render
 | `set_file(path, content_type=None, filename=None)` | File upload relative to project root |
 
 ```python
-from apitest.scripting.api import MultipartPart
+from lyra.scripting.api import MultipartPart
 
 ctx.request.set_json({"a": 1})
 ctx.request.set_form({"field": "value", "r": ["a", "b"]})
@@ -175,7 +175,7 @@ containers are per-task copies.
 
 ### `ctx.logger`, `ctx.crypto`, `ctx.data`
 
-`ctx.logger.debug/info/warning/error(message, *args)` writes through the `apitest` logger with a
+`ctx.logger.debug/info/warning/error(message, *args)` writes through the `lyra` logger with a
 `[task_id]` prefix. Output is redacted before emission; log level is `INFO`, or `DEBUG` with
 `--verbose`. Don't log secrets on purpose.
 

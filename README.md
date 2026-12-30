@@ -1,8 +1,8 @@
-# apitest
+# lyra
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-`apitest` runs HTTP API tests described in YAML, with plain Python for anything dynamic. It's a
+`lyra` runs HTTP API tests described in YAML, with plain Python for anything dynamic. It's a
 single CLI tool built around YAML and Python.
 
 ## Quick start
@@ -12,10 +12,10 @@ You need Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 
-uv run apitest --help
-uv run apitest validate ./example
-uv run apitest list ./example
-uv run apitest run ./example --workers 10 --report junit --output reports/junit.xml
+uv run lyra --help
+uv run lyra validate ./example
+uv run lyra list ./example
+uv run lyra run ./example --workers 10 --report junit --output reports/junit.xml
 ```
 
 The bundled `example/` project calls `httpbin.org`, so running it needs network access. The test
@@ -24,26 +24,26 @@ suite spins up a local server and works offline.
 To start a new project or run one request file on its own:
 
 ```bash
-uv run apitest init ./my-api-tests --name "My API Tests"
-uv run apitest run example/requests/health.yaml
+uv run lyra init ./my-api-tests --name "My API Tests"
+uv run lyra run example/requests/health.yaml
 ```
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `apitest init [DIR] [--name NAME]` | Create a starter project |
-| `apitest validate PATH [-e ENV]` | Check config, files, environments and dependencies |
-| `apitest list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | List requests, tags and dependencies |
-| `apitest run PATH ...` | Run a project or a single request YAML |
-| `apitest import bruno SRC -o OUT` | Convert a Bruno collection |
-| `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert a Postman v2.1 collection |
-| `apitest secrets init\|set\|list\|delete` | Manage `secrets.enc` |
+| `lyra init [DIR] [--name NAME]` | Create a starter project |
+| `lyra validate PATH [-e ENV]` | Check config, files, environments and dependencies |
+| `lyra list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | List requests, tags and dependencies |
+| `lyra run PATH ...` | Run a project or a single request YAML |
+| `lyra import bruno SRC -o OUT` | Convert a Bruno collection |
+| `lyra import postman COLLECTION -o OUT [-e ENV.json ...]` | Convert a Postman v2.1 collection |
+| `lyra secrets init\|set\|list\|delete` | Manage `secrets.enc` |
 
 Common run flags:
 
 ```bash
-uv run apitest run ./api-project \
+uv run lyra run ./api-project \
   --env production \
   --mode smoke \
   --workers 10 \
@@ -174,16 +174,16 @@ after the first failure.
 
 `--report` writes `json`, `junit` or `html` in addition to the terminal summary. The HTML report is
 a self-contained XHTML file built with tables and inline CSS, so it renders in browsers and Outlook.
-Without `--output` it goes to `apitest-report.json`, `apitest-junit.xml` or `apitest-report.html`.
+Without `--output` it goes to `lyra-report.json`, `lyra-junit.xml` or `lyra-report.html`.
 
 Secrets live in `secrets.enc` in the project root, encrypted with a key derived from a passphrase
 (PBKDF2-HMAC-SHA256 + Fernet). The passphrase itself is never stored.
 
 ```bash
-export APITEST_SECRETS_PASSPHRASE='use-a-strong-passphrase'
-uv run apitest secrets init
-uv run apitest secrets set API_SECRET
-uv run apitest secrets list
+export LYRA_SECRETS_PASSPHRASE='use-a-strong-passphrase'
+uv run lyra secrets init
+uv run lyra secrets set API_SECRET
+uv run lyra secrets list
 ```
 
 Resolved secrets, auth credentials, cookies and sensitive-looking fields are redacted in logs,

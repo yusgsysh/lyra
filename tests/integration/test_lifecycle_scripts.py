@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 
-from apitest.core.result import TaskStatus
+from lyra.core.result import TaskStatus
 
 
 def test_full_lifecycle_order_mutation_and_readonly_response(http_project, run_project, make_request) -> None:

@@ -19,8 +19,8 @@ build/
 # Generated reports and runtime files
 reports/
 *.report.json
-apitest-junit.xml
-apitest-report.json
+lyra-junit.xml
+lyra-report.json
 
 # Secrets and local configuration
 .env

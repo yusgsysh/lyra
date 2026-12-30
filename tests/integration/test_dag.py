@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from apitest.core.exceptions import ConfigError, CycleError, MissingDependencyError
-from apitest.core.project import load_project, select_tasks
-from apitest.core.result import TaskStatus
+from lyra.core.exceptions import ConfigError, CycleError, MissingDependencyError
+from lyra.core.project import load_project, select_tasks
+from lyra.core.result import TaskStatus
 
 
 def test_linear_dag_auto_inherit_variables_and_outputs(http_project, run_project, make_request) -> None:
@@ -358,8 +358,8 @@ def test_missing_dependency_and_cycles_are_rejected_before_execution(http_projec
 
 
 def test_duplicate_task_id_rejected(http_project, make_request, tmp_path) -> None:
-    from apitest.core.exceptions import ConfigError
-    from apitest.core.project import validate_project
+    from lyra.core.exceptions import ConfigError
+    from lyra.core.project import validate_project
 
     root = http_project(
         [make_request("a")],

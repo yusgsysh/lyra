@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from apitest.core.collection import DependencySpec
-from apitest.core.exceptions import CycleError, DependencyError, MissingDependencyError, ScriptLoadError
-from apitest.engine.dependency import DependencyGraph, validate_dependencies
-from apitest.scripting.loader import ScriptLoader
+from lyra.core.collection import DependencySpec
+from lyra.core.exceptions import CycleError, DependencyError, MissingDependencyError, ScriptLoadError
+from lyra.engine.dependency import DependencyGraph, validate_dependencies
+from lyra.scripting.loader import ScriptLoader
 
 
 def test_graph_topological_order_is_deterministic() -> None:

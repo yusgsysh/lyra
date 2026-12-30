@@ -1,11 +1,11 @@
 [project]
-name = "apitest"
+name = "lyra"
 version = "0.1.0"
 description = "A Python-first CLI framework for HTTP API automation testing"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
-authors = [{ name = "apitest contributors" }]
+authors = [{ name = "lyra contributors" }]
 keywords = ["api", "testing", "automation", "http", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -27,14 +27,14 @@ dependencies = [
 ]
 
 [project.scripts]
-apitest = "apitest.cli:main"
+lyra = "lyra.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/apitest"]
+packages = ["src/lyra"]
 
 [dependency-groups]
 dev = [

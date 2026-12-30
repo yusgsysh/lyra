@@ -9,4 +9,4 @@ variables:
 secrets:
   demo_password:
     source: environment
-    key: APITEST_DEMO_PASSWORD
+    key: LYRA_DEMO_PASSWORD

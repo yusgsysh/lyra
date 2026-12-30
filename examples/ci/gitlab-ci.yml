@@ -1,5 +1,5 @@
 # Copy to .gitlab-ci.yml in your repository (or include it from your pipeline).
-# Define API_SECRET and, if you use secrets.enc, APITEST_SECRETS_PASSPHRASE as
+# Define API_SECRET and, if you use secrets.enc, LYRA_SECRETS_PASSPHRASE as
 # masked/protected CI/CD variables in GitLab project settings.
 stages:
   - test
@@ -18,8 +18,8 @@ api-tests:
       - .uv-cache
   script:
     - uv sync --frozen
-    - uv run apitest validate ./api-project --env staging
-    - uv run apitest run ./api-project --env staging --workers 10 --timeout 600 --report junit --output reports/junit.xml
+    - uv run lyra validate ./api-project --env staging
+    - uv run lyra run ./api-project --env staging --workers 10 --timeout 600 --report junit --output reports/junit.xml
   artifacts:
     when: always
     paths:

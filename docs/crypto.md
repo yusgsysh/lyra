@@ -1,10 +1,10 @@
 # Cryptography
 
-`apitest.crypto` is a small wrapper around [`cryptography`](https://cryptography.io/). Scripts use
+`lyra.crypto` is a small wrapper around [`cryptography`](https://cryptography.io/). Scripts use
 it through `ctx.crypto` (a stateless `CryptoKit`) or import the functions directly.
 
 ```python
-from apitest.crypto import sha256, hmac_sha256, rsa_sign, rsa_verify, aes_encrypt, aes_decrypt
+from lyra.crypto import sha256, hmac_sha256, rsa_sign, rsa_verify, aes_encrypt, aes_decrypt
 
 ctx.crypto.sha256("abc")
 ctx.crypto.hmac_sha256(message=payload, key=secret)
@@ -150,7 +150,7 @@ keys or mismatched AAD with an authentication error. AAD with CBC/ECB is rejecte
 give no authenticity check; wrong keys usually show up as padding or length errors. Prefer GCM.
 
 ECB leaks plaintext patterns. Both ECB encryption and decryption emit
-`apitest.crypto.aes.SecurityWarning` (a `UserWarning`) recommending GCM. Tests can promote it to
+`lyra.crypto.aes.SecurityWarning` (a `UserWarning`) recommending GCM. Tests can promote it to
 an error with `-W error`.
 
 ```python

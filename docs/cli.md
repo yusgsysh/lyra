@@ -1,10 +1,10 @@
 # CLI
 
-Every command is available through `uv run apitest ...`.
+Every command is available through `uv run lyra ...`.
 
 ```bash
-uv run apitest --help
-uv run apitest --version
+uv run lyra --help
+uv run lyra --version
 ```
 
 ## Exit codes
@@ -17,10 +17,10 @@ uv run apitest --version
 
 `run` always prints the Rich terminal summary, even when JSON, JUnit or HTML output is requested.
 
-## `apitest init`
+## `lyra init`
 
 ```text
-apitest init [DIRECTORY] [--name NAME]
+lyra init [DIRECTORY] [--name NAME]
 ```
 
 Creates `project.yaml`, `environments/development.yaml`, `collections/example.yaml` and
@@ -29,13 +29,13 @@ Creates `project.yaml`, `environments/development.yaml`, `collections/example.ya
 prompts.
 
 ```bash
-uv run apitest init ./my-api-tests --name "My API Tests"
+uv run lyra init ./my-api-tests --name "My API Tests"
 ```
 
-## `apitest validate`
+## `lyra validate`
 
 ```text
-apitest validate PATH [--env, -e ENV]
+lyra validate PATH [--env, -e ENV]
 ```
 
 `PATH` can be a project directory, `project.yaml` or a single request YAML. Validation checks:
@@ -52,25 +52,25 @@ apitest validate PATH [--env, -e ENV]
 It prints a summary and exits `0` on success, or prints the first error and exits `1`.
 
 ```bash
-uv run apitest validate ./example
-uv run apitest validate ./example --env development
-uv run apitest validate ./requests/login.yaml
+uv run lyra validate ./example
+uv run lyra validate ./example --env development
+uv run lyra validate ./requests/login.yaml
 ```
 
-## `apitest list`
+## `lyra list`
 
 ```text
-apitest list PATH [--env, -e ENV] [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]
+lyra list PATH [--env, -e ENV] [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]
 ```
 
 Prints a table with ID, name, method, URL template, effective tags, dependencies and file. Filters
 work like `run`, including dependency closure. An unknown mode exits `2`; a valid filter with no
 matches exits `1`.
 
-## `apitest run`
+## `lyra run`
 
 ```text
-apitest run PATH [OPTIONS]
+lyra run PATH [OPTIONS]
 ```
 
 `PATH` can be a project directory, a `project.yaml` file or a single request YAML. A request inside
@@ -93,8 +93,8 @@ directory (it reads `.env` there and uses request variables plus `--var`/`--secr
 | `--fail-fast` | off | Cancel pending tasks after the first failure; running tasks finish |
 | `-v, --verbose` | off | Enable debug logs |
 
-Without `--output`, reports go to `apitest-report.json`, `apitest-junit.xml` or
-`apitest-report.html` in the current directory. Parent directories are created as needed.
+Without `--output`, reports go to `lyra-report.json`, `lyra-junit.xml` or
+`lyra-report.html` in the current directory. Parent directories are created as needed.
 
 ### Modes and tags
 
@@ -139,16 +139,16 @@ their declared source (`environment` or `encrypted`). More detail is in
 ### Examples
 
 ```bash
-uv run apitest run requests/login.yaml
-uv run apitest run ./api-project -e production
-uv run apitest run ./api-project --mode regression --workers 10
-uv run apitest run ./api-project --tags smoke,authentication
-uv run apitest run ./api-project --mode smoke --exclude-tags slow,flaky
-uv run apitest run ./api-project \
+uv run lyra run requests/login.yaml
+uv run lyra run ./api-project -e production
+uv run lyra run ./api-project --mode regression --workers 10
+uv run lyra run ./api-project --tags smoke,authentication
+uv run lyra run ./api-project --mode smoke --exclude-tags slow,flaky
+uv run lyra run ./api-project \
   -e production --var base_url=https://api.example.com \
   --report junit --output reports/junit.xml
-uv run apitest run ./api-project --report html --output reports/report.html
-uv run apitest run ./api-project --timeout 120 --fail-fast
+uv run lyra run ./api-project --report html --output reports/report.html
+uv run lyra run ./api-project --timeout 120 --fail-fast
 ```
 
 ### Output
@@ -170,21 +170,21 @@ uv run apitest run ./api-project --timeout 120 --fail-fast
   the summary, task table, timeout/fail-fast notices, failure details and skipped/cancelled reasons.
   All values use the same sanitized data as the other reports.
 
-## `apitest secrets`
+## `lyra secrets`
 
 All subcommands accept `--project, -p PATH` (default `.`), pointing to a project directory,
 `project.yaml` or any directory to hold `secrets.enc`. If `project.yaml` sets
 `settings.secrets_file`, that path is used.
 
-The passphrase comes from `APITEST_SECRETS_PASSPHRASE`, then `APITEST_SECRETS_PASSPHRASE_FILE`, or
+The passphrase comes from `LYRA_SECRETS_PASSPHRASE`, then `LYRA_SECRETS_PASSPHRASE_FILE`, or
 a hidden prompt when stdin is a TTY (`init` asks twice). Without a TTY or environment variable the
 command exits `1`. There is deliberately no passphrase option.
 
 ```text
-apitest secrets init   [--project PATH]
-apitest secrets set    NAME [VALUE] [--project PATH]
-apitest secrets list   [--project PATH]
-apitest secrets delete NAME [--project PATH]
+lyra secrets init   [--project PATH]
+lyra secrets set    NAME [VALUE] [--project PATH]
+lyra secrets list   [--project PATH]
+lyra secrets delete NAME [--project PATH]
 ```
 
 - `init` creates `secrets.enc` with mode `0600`; fails if it already exists.
@@ -194,11 +194,11 @@ apitest secrets delete NAME [--project PATH]
 - `delete` removes a secret; exits `1` if it doesn't exist.
 
 ```bash
-export APITEST_SECRETS_PASSPHRASE='correct horse battery staple'
-uv run apitest secrets init
-uv run apitest secrets set API_SECRET
-uv run apitest secrets list
-uv run apitest secrets delete API_SECRET
+export LYRA_SECRETS_PASSPHRASE='correct horse battery staple'
+uv run lyra secrets init
+uv run lyra secrets set API_SECRET
+uv run lyra secrets list
+uv run lyra secrets delete API_SECRET
 ```
 
 The file is JSON with a version, PBKDF2-HMAC-SHA256 salt and iteration count, cipher name `fernet`,
@@ -208,13 +208,13 @@ prints `Failed to decrypt secrets file ...: invalid passphrase or corrupted file
 ## Imports
 
 ```text
-apitest import bruno SOURCE --output, -o OUT [--name NAME]
-apitest import postman COLLECTION --output, -o OUT [-e ENV_JSON ...] [--name NAME]
+lyra import bruno SOURCE --output, -o OUT [--name NAME]
+lyra import postman COLLECTION --output, -o OUT [-e ENV_JSON ...] [--name NAME]
 ```
 
 Bruno `SOURCE` is a directory containing `bruno.json`. Postman `COLLECTION` is a v2.1 JSON file;
 `-e/--environment` is repeatable. `OUT` must be new or empty. The command exits `0` after writing
-the project and migration report; check `OUT/migration/MIGRATION.md` and run `apitest validate`.
+the project and migration report; check `OUT/migration/MIGRATION.md` and run `lyra validate`.
 See [importer.md](importer.md).
 
 ## Non-interactive use

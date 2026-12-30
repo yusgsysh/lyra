@@ -16,7 +16,7 @@ pipeline {
 
         stage('Validate') {
             steps {
-                sh 'uv run apitest validate ./api-project --env staging'
+                sh 'uv run lyra validate ./api-project --env staging'
             }
         }
 
@@ -24,7 +24,7 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: 'api-secret', variable: 'API_SECRET')]) {
                     sh '''
-                        uv run apitest run ./api-project \
+                        uv run lyra run ./api-project \
                           --env staging \
                           --workers 10 \
                           --timeout 600 \

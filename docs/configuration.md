@@ -112,8 +112,8 @@ secrets:
   `.yml`.
 - `source: environment` reads the process environment first, then the dotenv map. A missing
   variable fails the run before any request runs.
-- `source: encrypted` reads `settings.secrets_file` with `APITEST_SECRETS_PASSPHRASE` or
-  `APITEST_SECRETS_PASSPHRASE_FILE`; `run` never prompts. Missing passphrase, file or secret fails
+- `source: encrypted` reads `settings.secrets_file` with `LYRA_SECRETS_PASSPHRASE` or
+  `LYRA_SECRETS_PASSPHRASE_FILE`; `run` never prompts. Missing passphrase, file or secret fails
   the run.
 - Resolved aliases are sensitive and available through `{{alias}}`, `ctx.vars.get`,
   `ctx.env.get` and `ctx.env.get_secret`. They override same-named environment variables; CLI
@@ -284,5 +284,5 @@ fails) while remaining entries still run.
 ## Validation
 
 Duplicate YAML keys report line and column; unknown fields and wrong types report file and field
-path; `matches` regexes compile during validation. `apitest validate PATH` also checks every
+path; `matches` regexes compile during validation. `lyra validate PATH` also checks every
 environment file, script path containment and the dependency graph.

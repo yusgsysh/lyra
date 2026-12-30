@@ -6,14 +6,14 @@ from datetime import datetime, timezone
 
 from rich.console import Console
 
-from apitest.core.assertions import AssertionResult
-from apitest.core.result import ErrorCategory, ErrorInfo, RunResult, TaskResult, TaskStatus
-from apitest.reporting.base import build_report_dict, write_report_file
-from apitest.reporting.html import HtmlReporter
-from apitest.reporting.json import JsonReporter
-from apitest.reporting.junit import JUnitReporter
-from apitest.reporting.terminal import TerminalReporter
-from apitest.utils.redaction import Redactor
+from lyra.core.assertions import AssertionResult
+from lyra.core.result import ErrorCategory, ErrorInfo, RunResult, TaskResult, TaskStatus
+from lyra.reporting.base import build_report_dict, write_report_file
+from lyra.reporting.html import HtmlReporter
+from lyra.reporting.json import JsonReporter
+from lyra.reporting.junit import JUnitReporter
+from lyra.reporting.terminal import TerminalReporter
+from lyra.utils.redaction import Redactor
 
 
 def sample_run() -> tuple[RunResult, Redactor]:
@@ -112,7 +112,7 @@ def test_json_report_redacts_and_is_complete() -> None:
     text = JsonReporter().render(result, redactor)
     data = json.loads(text)
     assert data["schema_version"] == "1"
-    assert data["framework"]["name"] == "apitest"
+    assert data["framework"]["name"] == "lyra"
     assert data["project"] == "Reporting <Demo>"
     assert data["status"] == "failed"
     assert data["summary"] == {
@@ -255,4 +255,4 @@ def test_report_dict_and_write_file(tmp_path) -> None:
         tmp_path / "nested" / "report.html", HtmlReporter().render(result, redactor)
     )
     assert html_target.is_file()
-    assert "apitest test report" in html_target.read_text()
+    assert "lyra test report" in html_target.read_text()

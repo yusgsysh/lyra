@@ -1,6 +1,6 @@
 # CI/CD
 
-`apitest` runs non-interactively when configuration is complete: exit codes instead of prompts,
+`lyra` runs non-interactively when configuration is complete: exit codes instead of prompts,
 JUnit XML output, run timeouts, environment-based secrets and redacted logs.
 
 Ready-to-copy pipelines are in [`examples/ci/`](../examples/ci/):
@@ -16,9 +16,9 @@ This repository's own offline CI is [`.github/workflows/ci.yml`](../.github/work
 ## Pipeline steps
 
 1. Install with `uv sync --frozen` so `uv.lock` is used.
-2. Validate early: `uv run apitest validate ./api-project --env staging`.
+2. Validate early: `uv run lyra validate ./api-project --env staging`.
 3. Run with a report:
-   `uv run apitest run ./api-project --env staging --workers 10 --report junit --output reports/junit.xml`.
+   `uv run lyra run ./api-project --env staging --workers 10 --report junit --output reports/junit.xml`.
 4. Upload reports even on failure (`if: always()`, Azure Pipelines
    `condition: succeededOrFailed()`, GitLab `when: always`, or Jenkins `post { always }`).
 5. Pass secrets through CI environment variables; never commit passphrases or plaintext credentials.
@@ -56,7 +56,7 @@ secrets:
 - `source: environment` secrets read the process environment first, then the dotenv map. Map them
   from your CI secret store, e.g. GitHub `${{ secrets.API_SECRET }}`.
 - `source: encrypted` needs `secrets.enc` in the workspace and
-  `APITEST_SECRETS_PASSPHRASE` (or `APITEST_SECRETS_PASSPHRASE_FILE` pointing to a mounted secret
+  `LYRA_SECRETS_PASSPHRASE` (or `LYRA_SECRETS_PASSPHRASE_FILE` pointing to a mounted secret
   file). Keep the passphrase out of the repo and YAML.
 - `--secret NAME=VALUE` and `--var NAME=VALUE` work for one-off overrides, but appear in process
   listings and build logs. Prefer environment-backed declarations in CI.
@@ -69,7 +69,7 @@ redactor doesn't know about.
 ## Timeouts
 
 ```bash
-uv run apitest run ./api-project --env staging --workers 10 --timeout 600 \
+uv run lyra run ./api-project --env staging --workers 10 --timeout 600 \
   --report junit --output reports/junit.xml
 ```
 
@@ -85,12 +85,12 @@ The sample workflow uses `actions/checkout@v4`, `astral-sh/setup-uv@v5` and
 ```yaml
 - run: uv sync --frozen
 - name: Validate
-  run: uv run apitest validate ./api-project --env staging
+  run: uv run lyra validate ./api-project --env staging
 - name: Run API tests
   env:
     API_SECRET: ${{ secrets.API_SECRET }}
   run: |
-    uv run apitest run ./api-project --env staging --workers 10 --timeout 600 \
+    uv run lyra run ./api-project --env staging --workers 10 --timeout 600 \
       --report junit --output reports/junit.xml
 - name: Upload report
   if: always()
@@ -100,7 +100,7 @@ The sample workflow uses `actions/checkout@v4`, `astral-sh/setup-uv@v5` and
     path: reports/
 ```
 
-Add `APITEST_SECRETS_PASSPHRASE: ${{ secrets.APITEST_SECRETS_PASSPHRASE }}` to the run step
+Add `LYRA_SECRETS_PASSPHRASE: ${{ secrets.LYRA_SECRETS_PASSPHRASE }}` to the run step
 when using encrypted secrets. The job fails on a non-zero exit even though the upload runs with
 `if: always()`.
 
@@ -121,7 +121,7 @@ Azure Pipelines:
   artifacts task.
 - Secret variables in Azure DevOps are not exported to the process environment automatically. Map
   them explicitly with `env:` on the run step (`API_SECRET: $(API_SECRET)` and
-  `APITEST_SECRETS_PASSPHRASE: $(APITEST_SECRETS_PASSPHRASE)`), and define them in the pipeline UI or
+  `LYRA_SECRETS_PASSPHRASE: $(LYRA_SECRETS_PASSPHRASE)`), and define them in the pipeline UI or
   a variable group; use `variables: [{group: ...}]` to reference the group.
 - Azure's built-in variables are exposed with dots replaced by underscores. To interpolate them in
   an environment file, list them in `inject_env`:
@@ -134,7 +134,7 @@ inject_env:
   - AGENT_JOBNAME          # Agent.JobName
 ```
 
-`timeoutInMinutes: 15` on the job is the outer guard; `--timeout 600` inside `apitest` stops the
+`timeoutInMinutes: 15` on the job is the outer guard; `--timeout 600` inside `lyra` stops the
 run cleanly, marks pending tasks `CANCELLED`, writes the JUnit report and exits `1` before Azure
 kills the job. The build fails on that exit code while the publish steps still run. Use a
 `PublishTestResults@2` `testResultsFiles` glob if you split runs into multiple JUnit files, and set
@@ -149,7 +149,7 @@ variables.
 
 The Jenkins sample requires `uv` on the agent, binds credentials with `withCredentials`, runs the
 same commands, and archives JUnit in `post { always { junit ... } }`. For encrypted secrets, bind a
-second credential to `APITEST_SECRETS_PASSPHRASE` and provide `secrets.enc` to the workspace.
+second credential to `LYRA_SECRETS_PASSPHRASE` and provide `secrets.enc` to the workspace.
 
 ## JUnit details
 
@@ -158,7 +158,7 @@ second credential to `APITEST_SECRETS_PASSPHRASE` and provide `secrets.enc` to t
   extraction or dependency error. A task with both counts under errors, and failed assertion details
   stay in the error text.
 - `SKIPPED` and `CANCELLED` become `<skipped>`.
-- Properties include `apitest.version`, `environment`, `mode`, `tags`, `exclude_tags`, `workers`,
+- Properties include `lyra.version`, `environment`, `mode`, `tags`, `exclude_tags`, `workers`,
   `timed_out` and `fail_fast`.
 - All text is redacted before XML escaping.
 
@@ -166,9 +166,9 @@ second credential to `APITEST_SECRETS_PASSPHRASE` and provide `secrets.enc` to t
 
 | Symptom | Fix |
 |---|---|
-| `No secrets passphrase provided` | Set `APITEST_SECRETS_PASSPHRASE` or `APITEST_SECRETS_PASSPHRASE_FILE` |
+| `No secrets passphrase provided` | Set `LYRA_SECRETS_PASSPHRASE` or `LYRA_SECRETS_PASSPHRASE_FILE` |
 | `Failed to decrypt secrets file ...` | Wrong passphrase or corrupted file; restore `secrets.enc` |
 | `Secret 'x' requires environment variable 'Y'` | Add `Y` to the job environment |
-| `No requests matched the filter` | Check tags with `apitest list ... --mode/--include-tags/--exclude-tags` |
+| `No requests matched the filter` | Check tags with `lyra list ... --mode/--include-tags/--exclude-tags` |
 | `Run timeout exceeded` | Raise `--timeout` or per-request timeouts, or inspect slow requests |
 | JUnit file missing from artifacts | Make sure the report step writes it and upload runs unconditionally |

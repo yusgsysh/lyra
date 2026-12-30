@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 
-from apitest.core.result import TaskStatus
+from lyra.core.result import TaskStatus
 
 
 def build_project(project_factory, base_url: str, requests: list[dict], *, settings: dict | None = None, env_extra: dict | None = None, entries: list[dict] | None = None):

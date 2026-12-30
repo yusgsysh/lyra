@@ -4,22 +4,22 @@ from pathlib import Path
 
 import pytest
 
-from apitest.config import (
+from lyra.config import (
     EnvironmentConfig,
     RequestConfig,
     Settings,
     load_project_config,
     load_request_config,
 )
-from apitest.core.collection import DependencySpec, TaskSpec
-from apitest.core.exceptions import ConfigError, NoTasksSelectedError
-from apitest.core.project import (
+from lyra.core.collection import DependencySpec, TaskSpec
+from lyra.core.exceptions import ConfigError, NoTasksSelectedError
+from lyra.core.project import (
     load_project,
     required_tags,
     select_tasks,
     validate_project,
 )
-from apitest.utils.paths import load_yaml
+from lyra.utils.paths import load_yaml
 
 
 def _request(**overrides):

@@ -4,10 +4,10 @@ The Bruno and Postman importers are one-way converters. They write a normal nati
 project; the runtime never reads Bruno or Postman files.
 
 ```bash
-uv run apitest import bruno ./bruno-project -o ./api-project
-uv run apitest import postman collection.json -o ./api-project
-uv run apitest import postman collection.json -o ./api-project -e staging.postman_environment.json
-uv run apitest validate ./api-project
+uv run lyra import bruno ./bruno-project -o ./api-project
+uv run lyra import postman collection.json -o ./api-project
+uv run lyra import postman collection.json -o ./api-project -e staging.postman_environment.json
+uv run lyra validate ./api-project
 ```
 
 Output rules for both:
@@ -18,7 +18,7 @@ Output rules for both:
   `migration/MIGRATION.md`.
 - Default settings are `timeout: 30` and `retry: {attempts: 1, delay: 0}`.
 - The import command exits `0` after writing files even if manual work remains. Check the migration
-  report, then run `apitest validate`.
+  report, then run `lyra validate`.
 - Nothing is dropped silently. Skipped, inactive and unconvertible items each get a migration entry.
 
 ## JavaScript

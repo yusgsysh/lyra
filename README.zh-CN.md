@@ -1,8 +1,8 @@
-# apitest
+# lyra
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-`apitest` 用 YAML 描述 HTTP 接口测试，需要动态逻辑时直接写 Python。它就是个命令行工具，配置和脚本
+`lyra` 用 YAML 描述 HTTP 接口测试，需要动态逻辑时直接写 Python。它就是个命令行工具，配置和脚本
 都在项目目录里。
 
 ## 快速开始
@@ -12,10 +12,10 @@
 ```bash
 uv sync
 
-uv run apitest --help
-uv run apitest validate ./example
-uv run apitest list ./example
-uv run apitest run ./example --workers 10 --report junit --output reports/junit.xml
+uv run lyra --help
+uv run lyra validate ./example
+uv run lyra list ./example
+uv run lyra run ./example --workers 10 --report junit --output reports/junit.xml
 ```
 
 仓库里的 `example/` 访问的是 `httpbin.org`，跑通需要联网。框架自身的测试用本地服务器，可以离线运行。
@@ -23,26 +23,26 @@ uv run apitest run ./example --workers 10 --report junit --output reports/junit.
 新建项目，或者单独跑一个请求文件：
 
 ```bash
-uv run apitest init ./my-api-tests --name "My API Tests"
-uv run apitest run example/requests/health.yaml
+uv run lyra init ./my-api-tests --name "My API Tests"
+uv run lyra run example/requests/health.yaml
 ```
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `apitest init [DIR] [--name NAME]` | 生成项目骨架 |
-| `apitest validate PATH [-e ENV]` | 检查配置、文件、环境和依赖 |
-| `apitest list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | 列出请求、标签和依赖 |
-| `apitest run PATH ...` | 运行项目或单个请求 YAML |
-| `apitest import bruno SRC -o OUT` | 转换 Bruno collection |
-| `apitest import postman COLLECTION -o OUT [-e ENV.json ...]` | 转换 Postman v2.1 collection |
-| `apitest secrets init\|set\|list\|delete` | 管理 `secrets.enc` |
+| `lyra init [DIR] [--name NAME]` | 生成项目骨架 |
+| `lyra validate PATH [-e ENV]` | 检查配置、文件、环境和依赖 |
+| `lyra list PATH [--mode MODE] [--include-tags A,B] [--exclude-tags C,D]` | 列出请求、标签和依赖 |
+| `lyra run PATH ...` | 运行项目或单个请求 YAML |
+| `lyra import bruno SRC -o OUT` | 转换 Bruno collection |
+| `lyra import postman COLLECTION -o OUT [-e ENV.json ...]` | 转换 Postman v2.1 collection |
+| `lyra secrets init\|set\|list\|delete` | 管理 `secrets.enc` |
 
 运行参数常用的几个：
 
 ```bash
-uv run apitest run ./api-project \
+uv run lyra run ./api-project \
   --env production \
   --mode smoke \
   --workers 10 \
@@ -165,16 +165,16 @@ environment 和 global 作用域的变量值递归解析；默认开启 `infer_d
 
 `--report` 除了终端摘要外，还能输出 `json`、`junit` 或 `html`。HTML 报告是一个自包含的 XHTML
 文件，用表格布局和内联样式，浏览器和 Outlook 里都能直接查看。不指定 `--output` 时，默认写入
-`apitest-report.json`、`apitest-junit.xml` 或 `apitest-report.html`。
+`lyra-report.json`、`lyra-junit.xml` 或 `lyra-report.html`。
 
 Secret 存在项目根目录的 `secrets.enc` 里，用口令派生出的密钥加密（PBKDF2-HMAC-SHA256 + Fernet），
 口令本身不会落盘。
 
 ```bash
-export APITEST_SECRETS_PASSPHRASE='use-a-strong-passphrase'
-uv run apitest secrets init
-uv run apitest secrets set API_SECRET
-uv run apitest secrets list
+export LYRA_SECRETS_PASSPHRASE='use-a-strong-passphrase'
+uv run lyra secrets init
+uv run lyra secrets set API_SECRET
+uv run lyra secrets list
 ```
 
 解析出来的 Secret、认证凭据、Cookie 和名字看起来敏感的字段，在日志、终端输出以及各类报告文件里

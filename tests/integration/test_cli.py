@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from apitest import __version__
-from apitest.cli import app
+from lyra import __version__
+from lyra.cli import app
 
 runner = CliRunner()
 
@@ -46,7 +46,7 @@ def test_init_validate_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     target = tmp_path / "fresh"
     result = invoke("init", target, "--name", "Fresh API")
     assert result.exit_code == 0, result.output
-    assert "Initialized apitest project 'Fresh API'" in result.output
+    assert "Initialized lyra project 'Fresh API'" in result.output
     for relative in ("project.yaml", "environments/development.yaml", "collections/example.yaml", "requests/health.yaml"):
         assert (target / relative).is_file()
     # Refuses to overwrite an existing project.
@@ -198,7 +198,7 @@ def test_run_success_terminal_json_and_junit(http_project, run_project, make_req
     assert ht.exit_code == 0, ht.output
     assert html_out.is_file()
     html_text = html_out.read_text()
-    assert "apitest test report" in html_text
+    assert "lyra test report" in html_text
     assert 'role="presentation"' in html_text
     assert "PASSED" in html_text
     for task_id in ("health", "login", "profile"):
@@ -209,13 +209,13 @@ def test_run_success_terminal_json_and_junit(http_project, run_project, make_req
     monkeypatch.chdir(tmp_path)
     default_json = invoke("run", root, "--report", "json")
     assert default_json.exit_code == 0, default_json.output
-    assert (tmp_path / "apitest-report.json").is_file()
+    assert (tmp_path / "lyra-report.json").is_file()
     default_junit = invoke("run", root, "--report", "junit")
     assert default_junit.exit_code == 0, default_junit.output
-    assert (tmp_path / "apitest-junit.xml").is_file()
+    assert (tmp_path / "lyra-junit.xml").is_file()
     default_html = invoke("run", root, "--report", "html")
     assert default_html.exit_code == 0, default_html.output
-    assert (tmp_path / "apitest-report.html").is_file()
+    assert (tmp_path / "lyra-report.html").is_file()
 
     # Invalid CLI combinations are usage errors (exit code 2).
     assert invoke("run", root, "--report", "xml").exit_code == 2
@@ -442,7 +442,7 @@ def test(ctx):
 
 def test_secrets_cli_lifecycle_and_encrypted_run(http_project, make_request, monkeypatch, tmp_path: Path, api_server) -> None:
     passphrase = "test-passphrase-123"
-    monkeypatch.setenv("APITEST_SECRETS_PASSPHRASE", passphrase)
+    monkeypatch.setenv("LYRA_SECRETS_PASSPHRASE", passphrase)
     requests = [
         make_request(
             "vault_auth",
@@ -481,7 +481,7 @@ def test_secrets_cli_lifecycle_and_encrypted_run(http_project, make_request, mon
     assert json.loads(report_path.read_text())["status"] == "passed"
 
     # Wrong passphrase fails clearly.
-    wrong = invoke("secrets", "list", "--project", root, env={"APITEST_SECRETS_PASSPHRASE": "wrong"})
+    wrong = invoke("secrets", "list", "--project", root, env={"LYRA_SECRETS_PASSPHRASE": "wrong"})
     assert wrong.exit_code == 1
     assert "Failed to decrypt" in wrong.output and "Traceback" not in wrong.output
 
@@ -496,11 +496,11 @@ def test_secrets_cli_lifecycle_and_encrypted_run(http_project, make_request, mon
     assert invoke("secrets", "set", "NO_VALUE", "--project", root).exit_code == 1
 
     # Missing passphrase in a non-interactive environment fails with guidance.
-    monkeypatch.delenv("APITEST_SECRETS_PASSPHRASE", raising=False)
-    monkeypatch.delenv("APITEST_SECRETS_PASSPHRASE_FILE", raising=False)
+    monkeypatch.delenv("LYRA_SECRETS_PASSPHRASE", raising=False)
+    monkeypatch.delenv("LYRA_SECRETS_PASSPHRASE_FILE", raising=False)
     no_pass = invoke("secrets", "list", "--project", root)
     assert no_pass.exit_code == 1
-    assert "APITEST_SECRETS_PASSPHRASE" in no_pass.output
+    assert "LYRA_SECRETS_PASSPHRASE" in no_pass.output
     fresh = tmp_path / "fresh-secrets"
     fresh.mkdir()
     (fresh / "project.yaml")

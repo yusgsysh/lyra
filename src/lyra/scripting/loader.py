@@ -1,0 +1,190 @@
+"""Loading Python script modules and their lifecycle hooks.
+
+Scripts are imported with the standard Python import machinery: the project
+root is temporarily placed on ``sys.path``, so ``from scripts.crypto import
+rsa_sign`` and third-party packages work normally.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import importlib.util
+import sys
+import threading
+import traceback
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+from lyra.core.exceptions import LyraError, ScriptLoadError
+from lyra.utils.paths import resolve_project_path
+
+_lock = threading.RLock()
+_import_scopes: dict[Path, "_ImportScope"] = {}
+
+
+class _ImportScope:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.count = 0
+        self.added_to_path = False
+        self.baseline_modules: set[str] = set()
+
+
+def _register_root(root: Path) -> None:
+    with _lock:
+        scope = _import_scopes.get(root)
+        if scope is None:
+            scope = _ImportScope(root)
+            _import_scopes[root] = scope
+        if scope.count == 0:
+            root_text = str(root)
+            if root_text not in sys.path:
+                sys.path.insert(0, root_text)
+                scope.added_to_path = True
+            scope.baseline_modules = set(sys.modules)
+            importlib.invalidate_caches()
+        scope.count += 1
+
+
+def _module_file(module: ModuleType) -> Path | None:
+    file_name = getattr(module, "__file__", None)
+    if not file_name:
+        return None
+    try:
+        return Path(file_name).resolve()
+    except OSError:  # pragma: no cover - defensive
+        return None
+
+
+def _unregister_root(root: Path) -> None:
+    with _lock:
+        scope = _import_scopes.get(root)
+        if scope is None:
+            return
+        scope.count -= 1
+        if scope.count > 0:
+            return
+        _import_scopes.pop(root, None)
+        if scope.added_to_path:
+            root_text = str(root)
+            sys.path[:] = [entry for entry in sys.path if entry != root_text]
+        for name, module in list(sys.modules.items()):
+            if name in scope.baseline_modules:
+                continue
+            file_path = _module_file(module)
+            if name.startswith("_lyra_user_script_") or (
+                file_path is not None and file_path.is_relative_to(root)
+            ):
+                sys.modules.pop(name, None)
+        importlib.invalidate_caches()
+
+
+def _format_exception(exc: BaseException) -> str:
+    """Format a concise traceback without source lines (avoids leaking literals)."""
+
+    frames = traceback.extract_tb(exc.__traceback__)
+    lines = [f'  File "{frame.filename}", line {frame.lineno}, in {frame.name}' for frame in frames]
+    lines.append(f"{type(exc).__name__}: {exc}")
+    return "\n".join(lines)
+
+
+class ScriptLoader:
+    """Resolve, import and cache Python scripts for one project run."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self._modules: dict[Path, ModuleType] = {}
+        self._module_names: dict[str, Path] = {}
+        self._lock = threading.RLock()
+        self._closed = False
+        _register_root(self.root)
+
+    def __enter__(self) -> ScriptLoader:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            for name in self._module_names:
+                sys.modules.pop(name, None)
+            self._module_names.clear()
+            self._modules.clear()
+        _unregister_root(self.root)
+
+    def _resolve(self, raw_path: str) -> Path | None:
+        try:
+            path = resolve_project_path(self.root, raw_path)
+        except LyraError as exc:
+            raise ScriptLoadError(
+                f"Invalid script path {raw_path!r}: {exc}", script=raw_path
+            ) from exc
+        if not path.is_file():
+            return None
+        return path
+
+    def load_module(self, path: Path) -> ModuleType:
+        resolved = path.resolve()
+        with self._lock:
+            cached = self._modules.get(resolved)
+            if cached is not None:
+                return cached
+            digest = hashlib.sha1(str(resolved).encode("utf-8")).hexdigest()[:16]
+            module_name = f"_lyra_user_script_{digest}"
+            spec = importlib.util.spec_from_file_location(module_name, resolved)
+            if spec is None or spec.loader is None:
+                raise ScriptLoadError(
+                    f"Cannot create import spec for script {resolved}", script=str(resolved)
+                )
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[module_name] = module
+            try:
+                spec.loader.exec_module(module)
+            except BaseException as exc:  # noqa: BLE001 - script top-level failures are wrapped
+                sys.modules.pop(module_name, None)
+                try:
+                    relative = str(resolved.relative_to(self.root))
+                except ValueError:
+                    relative = str(resolved)
+                raise ScriptLoadError(
+                    f"Failed to load script {relative}: {type(exc).__name__}: {exc}",
+                    script=relative,
+                    cause_type=type(exc).__name__,
+                    traceback=_format_exception(exc),
+                ) from exc
+            self._modules[resolved] = module
+            self._module_names[module_name] = resolved
+            return module
+
+    def get_hook(self, script_path: str | None, hook: str) -> Any | None:
+        """Return the hook callable, or ``None`` when script/hook is absent."""
+
+        if script_path is None:
+            return None
+        path = self._resolve(script_path)
+        if path is None:
+            # Missing scripts are skipped by design.
+            return None
+        module = self.load_module(path)
+        hook_callable = getattr(module, hook, None)
+        if hook_callable is None:
+            return None
+        if not callable(hook_callable):
+            raise ScriptLoadError(
+                f"Hook {hook!r} in script {script_path!r} is not callable",
+                hook=hook,
+                script=script_path,
+                cause_type="TypeError",
+            )
+        return hook_callable
+
+    def resolve_path(self, script_path: str) -> Path | None:
+        """Resolve a script path inside the project root (None if absent)."""
+
+        return self._resolve(script_path)

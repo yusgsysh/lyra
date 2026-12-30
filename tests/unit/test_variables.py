@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from apitest.core.exceptions import UndefinedVariableError, VariableCycleError, VariableError
-from apitest.core.variables import VariablesAccessor
-from apitest.utils.redaction import Redactor
-from apitest.variables.environment import build_environment_values, parse_dotenv_text
-from apitest.variables.manager import Scope, VariableManager
-from apitest.config import load_environment_config
+from lyra.core.exceptions import UndefinedVariableError, VariableCycleError, VariableError
+from lyra.core.variables import VariablesAccessor
+from lyra.utils.redaction import Redactor
+from lyra.variables.environment import build_environment_values, parse_dotenv_text
+from lyra.variables.manager import Scope, VariableManager
+from lyra.config import load_environment_config
 
 
 def test_five_scope_priority_and_origin() -> None:
@@ -171,7 +171,7 @@ inject_env:
 
 
 def test_environment_config_rejects_unknown_fields(tmp_path: Path) -> None:
-    from apitest.core.exceptions import ConfigError
+    from lyra.core.exceptions import ConfigError
 
     env_file = tmp_path / "env.yaml"
     env_file.write_text("name: dev\nbogus: 1\n", encoding="utf-8")
@@ -180,7 +180,7 @@ def test_environment_config_rejects_unknown_fields(tmp_path: Path) -> None:
 
 
 def test_env_accessor_does_not_swallow_nested_undefined_errors(tmp_path: Path) -> None:
-    from apitest.core.secrets import EnvironmentAccessor, SecretManager
+    from lyra.core.secrets import EnvironmentAccessor, SecretManager
 
     redactor = Redactor()
     manager = VariableManager(redactor=redactor)

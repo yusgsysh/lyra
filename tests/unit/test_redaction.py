@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 
-from apitest.utils.logging import ContextLogger, RedactingFilter
-from apitest.utils.redaction import MASK, Redactor, is_sensitive_key
+from lyra.utils.logging import ContextLogger, RedactingFilter
+from lyra.utils.redaction import MASK, Redactor, is_sensitive_key
 
 
 def test_literal_and_structured_redaction() -> None:
@@ -61,14 +61,14 @@ def test_url_redaction() -> None:
 def test_logging_filter_and_context_logger_redact(caplog) -> None:
     redactor = Redactor()
     redactor.add_sensitive("topsecret")
-    logger = logging.getLogger("apitest-test-redact")
+    logger = logging.getLogger("lyra-test-redact")
     logger.setLevel(logging.DEBUG)
     logger.propagate = True
     handler = logging.StreamHandler()
     handler.addFilter(RedactingFilter(redactor))
     logger.addHandler(handler)
     try:
-        with caplog.at_level(logging.DEBUG, logger="apitest-test-redact"):
+        with caplog.at_level(logging.DEBUG, logger="lyra-test-redact"):
             ctx_logger = ContextLogger(logger, redactor, prefix="task")
             ctx_logger.info("value is %s", "topsecret")
             ctx_logger.warning("Authorization: Bearer topsecret")
