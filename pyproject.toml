@@ -30,11 +30,23 @@ dependencies = [
 lyra = "lyra.cli:main"
 
 [build-system]
-requires = ["hatchling>=1.25"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/lyra"]
+[tool.setuptools]
+packages = [
+    "lyra",
+    "lyra.core",
+    "lyra.crypto",
+    "lyra.engine",
+    "lyra.http",
+    "lyra.importers",
+    "lyra.reporting",
+    "lyra.scripting",
+    "lyra.utils",
+    "lyra.variables",
+]
+package-dir = { "lyra" = "src" }
 
 [dependency-groups]
 dev = [
