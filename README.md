@@ -68,6 +68,7 @@ name: Example API Tests
 settings:
   timeout: 30
   retry: {attempts: 3, delay: 1}
+  ignore_ssl_errors: false
 environments:
   default: development
 collections:
@@ -107,7 +108,9 @@ extract:
 
 Paths are resolved from the project root, and nothing outside that root is allowed. Configs are
 strict: unknown fields, duplicate YAML keys and bad values are rejected with the file and field
-named. See [docs/configuration.md](docs/configuration.md) for the full schema.
+named. `settings.ignore_ssl_errors` (default `false`) skips TLS certificate verification when set
+to `true`; it can also be set per request or replaced by `verify_tls` with a CA bundle path. See
+[docs/configuration.md](docs/configuration.md) for the full schema.
 
 ## Hooks
 

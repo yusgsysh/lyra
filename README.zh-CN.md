@@ -65,6 +65,7 @@ name: Example API Tests
 settings:
   timeout: 30
   retry: {attempts: 3, delay: 1}
+  ignore_ssl_errors: false
 environments:
   default: development
 collections:
@@ -103,7 +104,9 @@ extract:
 ```
 
 文件路径都相对于项目根目录解析，不允许指到目录外面。配置校验比较严格，未知字段、重复的 YAML 键和
-非法值都会报错，并指出是哪个文件、哪个字段。完整格式见 [docs/configuration.md](docs/configuration.md)。
+非法值都会报错，并指出是哪个文件、哪个字段。`settings.ignore_ssl_errors` 默认 `false`，设为
+`true` 可跳过 TLS 证书验证；也可以在单个请求里设置，或用 `verify_tls` 指定 CA 证书路径。完整格式见
+[docs/configuration.md](docs/configuration.md)。
 
 ## 脚本钩子
 
