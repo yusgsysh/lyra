@@ -41,6 +41,7 @@ from apitest.importers.base import (
 )
 from apitest.importers.bruno import BrunoImporter
 from apitest.importers.postman import PostmanImporter
+from apitest.reporting.html import HtmlReporter
 from apitest.reporting.json import JsonReporter
 from apitest.reporting.junit import JUnitReporter
 from apitest.reporting.terminal import TerminalReporter
@@ -301,6 +302,9 @@ def _write_report(report: str, output: Optional[Path], result, redactor: Redacto
     elif report == "junit":
         reporter = JUnitReporter()
         target = output or Path("apitest-junit.xml")
+    elif report == "html":
+        reporter = HtmlReporter()
+        target = output or Path("apitest-report.html")
     else:
         raise AssertionError(f"Unexpected file report format {report!r}")
     try:
@@ -328,10 +332,10 @@ def run(
         [], "--secret", help="Inject a secret: NAME=VALUE (repeatable, never logged)."
     ),
     report: str = typer.Option(
-        "terminal", "--report", help="Report format: terminal, json or junit."
+        "terminal", "--report", help="Report format: terminal, json, junit or html."
     ),
     output: Optional[Path] = typer.Option(
-        None, "--output", "-o", help="Report output path (for json/junit)."
+        None, "--output", "-o", help="Report output path (for json/junit/html)."
     ),
     timeout: Optional[float] = typer.Option(
         None, "--timeout", help="Run-wide timeout in seconds. Pending tasks are cancelled."
@@ -343,10 +347,15 @@ def run(
 ) -> None:
     """Execute requests (with DAG dependencies) from a project or single request file."""
 
-    if report not in ("terminal", "json", "junit"):
-        raise typer.BadParameter("must be one of: terminal, json, junit", param_hint="'--report'")
+    if report not in ("terminal", "json", "junit", "html"):
+        raise typer.BadParameter(
+            "must be one of: terminal, json, junit, html", param_hint="'--report'"
+        )
     if report == "terminal" and output is not None:
-        raise typer.BadParameter("--output is only valid with --report json or --report junit", param_hint="'--output'")
+        raise typer.BadParameter(
+            "--output is only valid with --report json, --report junit or --report html",
+            param_hint="'--output'",
+        )
     if workers is not None and workers < 1:
         raise typer.BadParameter("must be at least 1", param_hint="'--workers'")
     if timeout is not None and timeout <= 0:
@@ -399,7 +408,7 @@ def run(
     console = Console(markup=False, highlight=False)
     TerminalReporter(console).report(result, redactor)
     exit_code = 0 if result.success else 1
-    if report in ("json", "junit"):
+    if report in ("json", "junit", "html"):
         try:
             _write_report(report, output, result, redactor)
         except ApitestError as exc:

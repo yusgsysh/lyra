@@ -180,6 +180,19 @@ def test_run_success_terminal_json_and_junit(http_project, run_project, make_req
     assert xml_root.attrib["tests"] == "3"
     assert xml_root.attrib["failures"] == "0" and xml_root.attrib["errors"] == "0"
 
+    # Explicit HTML report
+    html_out = tmp_path / "reports" / "result.html"
+    ht = invoke("run", root, "--workers", "3", "--report", "html", "--output", html_out)
+    assert ht.exit_code == 0, ht.output
+    assert html_out.is_file()
+    html_text = html_out.read_text()
+    assert "apitest test report" in html_text
+    assert 'role="presentation"' in html_text
+    assert "PASSED" in html_text
+    for task_id in ("health", "login", "profile"):
+        assert task_id in html_text
+    assert "tok-123" not in html_text  # extracted values are not dumped
+
     # Default output paths in the current directory.
     monkeypatch.chdir(tmp_path)
     default_json = invoke("run", root, "--report", "json")
@@ -188,6 +201,9 @@ def test_run_success_terminal_json_and_junit(http_project, run_project, make_req
     default_junit = invoke("run", root, "--report", "junit")
     assert default_junit.exit_code == 0, default_junit.output
     assert (tmp_path / "apitest-junit.xml").is_file()
+    default_html = invoke("run", root, "--report", "html")
+    assert default_html.exit_code == 0, default_html.output
+    assert (tmp_path / "apitest-report.html").is_file()
 
     # Invalid CLI combinations are usage errors (exit code 2).
     assert invoke("run", root, "--report", "xml").exit_code == 2

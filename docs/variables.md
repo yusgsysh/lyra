@@ -110,7 +110,7 @@ A variable is sensitive when it is:
 - resolved from a value that references a sensitive variable.
 
 Sensitive values are registered with the run redactor when resolved. Redaction applies to logs
-(including formatted arguments) and to terminal, JSON and JUnit reports, matching registered text
+(including formatted arguments) and to terminal, JSON, JUnit and HTML reports, matching registered text
 and masking credential-like keys, headers, query params and assertion targets. Even values embedded
 in a larger string, such as `Bearer <token>`, are registered.
 

@@ -12,7 +12,7 @@ cli
  │    ├── http (HTTPX client, retry, cookies)
  │    └── scripting (module loader, ctx, CryptoKit)
  ├── core / variables / crypto
- └── reporting (terminal, JSON, JUnit)
+ └── reporting (terminal, JSON, JUnit, HTML)
 ```
 
 `core` never imports `http`, `importers` or the engine runner modules (`scheduler`, `worker`,
@@ -40,7 +40,7 @@ result models and `utils.redaction`, so logs and every report share the same san
 | `engine/scheduler.py` | Main-thread state machine, thread pool, skip/cancel propagation, `RunResult` |
 | `engine/worker.py` | Copy inherited runtime/cookies into a task, declared-order merges |
 | `engine/executor.py`, `engine/lifecycle.py` | Per-request lifecycle, hook invocation, error mapping |
-| `reporting/` | Shared sanitizing, terminal/JSON/JUnit writers, atomic file output |
+| `reporting/` | Shared sanitizing, terminal/JSON/JUnit/HTML writers, atomic file output |
 | `importers/` | Bruno and Postman parsers, migration report and artifact extraction |
 | `utils/` | YAML loading with duplicate-key checks, path containment, atomic writes, logging, redaction |
 
@@ -87,7 +87,9 @@ as a normal response for assertions to judge.
 
 `RunResult` keeps tasks in configuration order. Reporters call the shared helpers in
 `reporting/base.py`, which redact registered values, sensitive keys, URLs and tracebacks first.
-JSON and JUnit files are written atomically; terminal output uses the same sanitized view.
+JSON, JUnit and HTML files are written atomically; terminal output uses the same sanitized view.
+The HTML reporter uses table layouts, inline styles and XHTML 1.0 markup so reports also render in
+Outlook's Word-based rendering engine.
 
 ## Design choices
 

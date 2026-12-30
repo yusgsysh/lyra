@@ -17,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/).
   `{{variable}}` interpolation, nested resolution, cycle/undefined detection, origin tracking,
   `.env` support, `inject_env`, CLI `--var` overrides and sensitivity propagation.
 - Encrypted secrets store (`secrets.enc`: PBKDF2-HMAC-SHA256 + Fernet), environment and CLI secret
-  injection, automatic redaction across logs, terminal, JSON and JUnit reports.
+  injection, automatic redaction across logs, terminal, JSON, JUnit and HTML reports.
 - HTTP engine on HTTPX: GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS, query params, headers, JSON, form,
   multipart file upload, raw and binary file bodies, cookies, Basic/Bearer/API-key/custom auth,
   redirects, TLS verification/CA bundle, proxy, phase timeouts, idempotency-aware retries and
@@ -37,7 +37,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Tag/mode selection: built-in `smoke`, `regression`, `integration`, `full` as pure tag filters,
   custom comma-separated AND tags, dependency closure.
 - Reports: Rich terminal summary, structured JSON, JUnit XML (failures/errors/skipped, properties,
-  durations, redaction).
+  durations, redaction) and self-contained HTML using table layouts and inline styles compatible
+  with browsers and Microsoft Outlook.
 - Importers: Bruno collections (`.bru` parser, folders, environments, auth, query/headers, all body
   modes, assertion conversion, dependency convention, JS extraction) and Postman Collection v2.1
   plus Postman environments. Migration reports (`MIGRATION.md`, `migration.json`) with

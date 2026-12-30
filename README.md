@@ -164,6 +164,10 @@ the same variable, the last one listed in the config wins (not the last one to f
 `--timeout` cancels pending work and bounds in-flight requests; `--fail-fast` cancels pending work
 after the first failure.
 
+`--report` writes `json`, `junit` or `html` in addition to the terminal summary. The HTML report is
+a self-contained XHTML file built with tables and inline CSS, so it renders in browsers and Outlook.
+Without `--output` it goes to `apitest-report.json`, `apitest-junit.xml` or `apitest-report.html`.
+
 Secrets live in `secrets.enc` in the project root, encrypted with a key derived from a passphrase
 (PBKDF2-HMAC-SHA256 + Fernet). The passphrase itself is never stored.
 
@@ -175,7 +179,7 @@ uv run apitest secrets list
 ```
 
 Resolved secrets, auth credentials, cookies and sensitive-looking fields are redacted in logs,
-terminal output and both report formats. More on variables and secrets in
+terminal output and all report formats. More on variables and secrets in
 [docs/variables.md](docs/variables.md); scheduling details are in [docs/scheduler.md](docs/scheduler.md).
 
 ## Docs

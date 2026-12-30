@@ -159,6 +159,10 @@ requests:
 依赖失败后，下游任务标记为跳过，不相关的任务继续执行。`--timeout` 会取消还没开始的任务，并限制
 在途请求的超时；`--fail-fast` 在第一个失败出现后取消剩余任务。
 
+`--report` 除了终端摘要外，还能输出 `json`、`junit` 或 `html`。HTML 报告是一个自包含的 XHTML
+文件，用表格布局和内联样式，浏览器和 Outlook 里都能直接查看。不指定 `--output` 时，默认写入
+`apitest-report.json`、`apitest-junit.xml` 或 `apitest-report.html`。
+
 Secret 存在项目根目录的 `secrets.enc` 里，用口令派生出的密钥加密（PBKDF2-HMAC-SHA256 + Fernet），
 口令本身不会落盘。
 
@@ -169,7 +173,7 @@ uv run apitest secrets set API_SECRET
 uv run apitest secrets list
 ```
 
-解析出来的 Secret、认证凭据、Cookie 和名字看起来敏感的字段，在日志、终端输出以及两种报告文件里
+解析出来的 Secret、认证凭据、Cookie 和名字看起来敏感的字段，在日志、终端输出以及各类报告文件里
 都会做脱敏。变量和 Secret 的细节见 [docs/variables.md](docs/variables.md)，调度部分见
 [docs/scheduler.md](docs/scheduler.md)。
 

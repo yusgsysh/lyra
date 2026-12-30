@@ -15,7 +15,7 @@ uv run apitest --version
 | `1` | Test failure (assertion, script, HTTP, extraction, dependency, timeout, cancelled/skipped work) or project/config error |
 | `2` | Bad CLI usage: unknown option, invalid value, missing argument |
 
-`run` always prints the Rich terminal summary, even when JSON or JUnit output is requested.
+`run` always prints the Rich terminal summary, even when JSON, JUnit or HTML output is requested.
 
 ## `apitest init`
 
@@ -86,14 +86,14 @@ directory (it reads `.env` there and uses request variables plus `--var`/`--secr
 | `--workers N` | `settings.workers` (4) | Max concurrent requests (`N >= 1`) |
 | `--var NAME=VALUE` | none | Add or override a runtime variable; repeatable |
 | `--secret NAME=VALUE` | none | Override declared secrets or inject an undeclared one (non-empty); repeatable |
-| `--report terminal\|json\|junit` | `terminal` | Report format; terminal summary always prints |
-| `-o, --output PATH` | format default | Report file for `json`/`junit`; not allowed with `terminal` |
+| `--report terminal\|json\|junit\|html` | `terminal` | Report format; terminal summary always prints |
+| `-o, --output PATH` | format default | Report file for `json`/`junit`/`html`; not allowed with `terminal` |
 | `--timeout SECONDS` | none | Whole-run time limit (`> 0`); pending tasks are cancelled and running HTTP calls are capped |
 | `--fail-fast` | off | Cancel pending tasks after the first failure; running tasks finish |
 | `-v, --verbose` | off | Enable debug logs |
 
-Without `--output`, reports go to `apitest-report.json` or `apitest-junit.xml` in the current
-directory. Parent directories are created as needed.
+Without `--output`, reports go to `apitest-report.json`, `apitest-junit.xml` or
+`apitest-report.html` in the current directory. Parent directories are created as needed.
 
 ### Modes and tags
 
@@ -138,6 +138,7 @@ uv run apitest run ./api-project --tags smoke,authentication
 uv run apitest run ./api-project \
   -e production --var base_url=https://api.example.com \
   --report junit --output reports/junit.xml
+uv run apitest run ./api-project --report html --output reports/report.html
 uv run apitest run ./api-project --timeout 120 --fail-fast
 ```
 
@@ -154,6 +155,10 @@ uv run apitest run ./api-project --timeout 120 --fail-fast
 - JUnit uses `<testsuites>` / `<testsuite>` with tests, failures, errors, skipped, time and
   properties. Failed assertions become `<failure>`; script, HTTP, extraction and dependency errors
   become `<error>`; skipped and cancelled tasks become `<skipped>`.
+- HTML is a self-contained XHTML 1.0 report built for browsers and Outlook: table-based layout,
+  inline CSS, no scripts or external assets, plus explicit `width`/`bgcolor` attributes. It includes
+  the summary, task table, timeout/fail-fast notices, failure details and skipped/cancelled reasons.
+  All values use the same sanitized data as the other reports.
 
 ## `apitest secrets`
 

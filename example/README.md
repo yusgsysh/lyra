@@ -32,6 +32,7 @@ uv run apitest run ./example --mode regression
 uv run apitest run ./example --mode integration
 uv run apitest run ./example --tags smoke,authentication
 uv run apitest run ./example --report json --output reports/result.json
+uv run apitest run ./example --report html --output reports/report.html
 ```
 
 Override a variable from the CLI:

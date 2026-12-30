@@ -9,6 +9,7 @@ from rich.console import Console
 from apitest.core.assertions import AssertionResult
 from apitest.core.result import ErrorCategory, ErrorInfo, RunResult, TaskResult, TaskStatus
 from apitest.reporting.base import build_report_dict, write_report_file
+from apitest.reporting.html import HtmlReporter
 from apitest.reporting.json import JsonReporter
 from apitest.reporting.junit import JUnitReporter
 from apitest.reporting.terminal import TerminalReporter
@@ -145,6 +146,38 @@ def test_json_report_redacts_and_is_complete() -> None:
         assert secret not in text
 
 
+def test_html_report_is_outlook_friendly_redacted_and_escaped() -> None:
+    result, redactor = sample_run()
+    text = HtmlReporter().render(result, redactor)
+    ET.fromstring(text)  # well-formed XHTML, as email clients expect
+    assert text.startswith(
+        '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"'
+    )
+    assert 'http-equiv="Content-Type" content="text/html; charset=UTF-8"' in text
+    assert 'role="presentation"' in text
+    assert 'cellpadding="0" cellspacing="0" border="0"' in text
+    assert 'width="720"' in text
+    assert "display:flex" not in text and "display:grid" not in text
+    assert "background-image" not in text and "position:absolute" not in text
+    assert "<script" not in text.lower() and "<link" not in text.lower()
+    assert "Reporting &lt;Demo&gt;" in text
+    assert "Status fails &lt;&amp;&gt;" in text
+    assert "PASSED" in text and "FAILED" in text
+    assert "status expected 200, got 500" in text
+    assert "pre_request" in text and "RuntimeError" in text
+    assert "Skipped because dependency" in text and "Run timeout exceeded" in text
+    assert "https://user:***@api.test/login?api_key=***" in text
+    assert "\x01" not in text
+    for secret in (
+        "bearer-secret-xyz",
+        "hunter2-password",
+        "query-secret-789",
+        "cookie-secret-abc",
+        "vault-secret",
+    ):
+        assert secret not in text
+
+
 def test_junit_report_structure_counts_and_redaction() -> None:
     result, redactor = sample_run()
     text = JUnitReporter().render(result, redactor)
@@ -218,3 +251,8 @@ def test_report_dict_and_write_file(tmp_path) -> None:
     target = write_report_file(tmp_path / "nested" / "report.json", JsonReporter().render(result, redactor))
     assert target.is_file()
     assert json.loads(target.read_text())["tasks"][1]["id"] == "status_fail"
+    html_target = write_report_file(
+        tmp_path / "nested" / "report.html", HtmlReporter().render(result, redactor)
+    )
+    assert html_target.is_file()
+    assert "apitest test report" in html_target.read_text()
