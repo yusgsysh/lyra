@@ -269,7 +269,7 @@ def _apply_auth(
     if isinstance(auth, BasicAuth):
         username = _render_text(manager, auth.username, "basic auth username")
         password = _render_text(manager, auth.password, "basic auth password")
-        encoded = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+        encoded = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
         header = f"Basic {encoded}"
         request.headers["Authorization"] = header
         redactor.add_sensitive(password)

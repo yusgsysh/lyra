@@ -5,12 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import httpx
-
 from lyra.config import TimeoutConfig
-from lyra.http.retry import IDEMPOTENT_METHODS, RetryPolicy
 from lyra.core.response import Response
+from lyra.http.retry import IDEMPOTENT_METHODS, RetryPolicy
 
-__all__ = ["HTTPClientConfig", "HTTPResult", "IDEMPOTENT_METHODS", "RetryPolicy", "Timeout"]
+__all__ = ["IDEMPOTENT_METHODS", "HTTPClientConfig", "HTTPResult", "RetryPolicy", "Timeout"]
 
 @dataclass(frozen=True, slots=True)
 class Timeout:

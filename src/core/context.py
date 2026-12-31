@@ -22,15 +22,15 @@ class ExecutionContext:
     """
 
     __slots__ = (
+        "_redactor",
         "_request",
         "_response",
-        "_redactor",
-        "vars",
-        "env",
-        "crypto",
-        "logger",
         "config",
+        "crypto",
         "data",
+        "env",
+        "logger",
+        "vars",
     )
 
     def __init__(

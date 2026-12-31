@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from lyra.core.exceptions import ConfigError, ImportFailedError
 from lyra.core.project import validate_project
 from lyra.importers.base import MigrationStatus, write_imported_project
@@ -752,7 +751,7 @@ def test_postman_environment_only_and_errors(tmp_path: Path) -> None:
     data["info"]["schema"] = "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"
     old = tmp_path / "old.json"
     old.write_text(json.dumps(data))
-    with pytest.raises(ImportFailedError, match="v2.1"):
+    with pytest.raises(ImportFailedError, match=r"v2\.1"):
         PostmanImporter().import_project(old)
     bad_env = tmp_path / "bad_env.json"
     bad_env.write_text(json.dumps({"name": "x"}))

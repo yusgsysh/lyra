@@ -6,7 +6,7 @@ import copy
 import logging
 import time
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.cookiejar import Cookie
 from pathlib import Path
 from typing import Any
@@ -15,10 +15,10 @@ from lyra.config import RequestConfig
 from lyra.core.assertions import AssertionResult, evaluate_assertions, extract_value
 from lyra.core.collection import TaskSpec
 from lyra.core.exceptions import (
-    LyraError,
     ConfigError,
     ExtractionError,
     HTTPTransportError,
+    LyraError,
     RequestBuildError,
     VariableError,
 )
@@ -173,7 +173,7 @@ class RequestExecutor:
                 origin="global",
                 sensitive=self.setup.redactor.is_sensitive_key(name),
             )
-        for name, entry in self.setup.loaded.environment_entries.items():
+        for entry in self.setup.loaded.environment_entries.values():
             manager.set_entry(entry)
         for name, value in self.setup.secrets.values_for_environment().items():
             manager.set(
@@ -307,7 +307,7 @@ class RequestExecutor:
 
         setup = self.setup
         redactor = setup.redactor
-        started_wall = datetime.now(timezone.utc)
+        started_wall = datetime.now(UTC)
         started_mono = time.monotonic()
         spec = task.request.request
         result = TaskResult(

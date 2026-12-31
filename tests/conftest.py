@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import base64
 import json
+
+# Make sure local test traffic never goes through an ambient proxy.
+import os
 import socket
 import threading
 import time
@@ -15,9 +18,6 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
-
-# Make sure local test traffic never goes through an ambient proxy.
-import os
 
 os.environ.setdefault("NO_PROXY", "127.0.0.1,localhost")
 os.environ.setdefault("no_proxy", "127.0.0.1,localhost")
@@ -54,7 +54,7 @@ class TestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "LyraTestServer/1.0"
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         return
 
     # -- helpers ----------------------------------------------------------
@@ -243,7 +243,7 @@ class TestHandler(BaseHTTPRequestHandler):
             expected_user = parts[2] if len(parts) > 2 else ""
             expected_pass = parts[3] if len(parts) > 3 else ""
             expected = "Basic " + base64.b64encode(
-                f"{expected_user}:{expected_pass}".encode("utf-8")
+                f"{expected_user}:{expected_pass}".encode()
             ).decode("ascii")
             if self.headers.get("Authorization") == expected:
                 self._send_json(200, {"authenticated": True, "user": expected_user})
@@ -441,7 +441,7 @@ def tls_api_server(tmp_path: Path) -> Iterator[TestServer]:
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     cert = (
         x509.CertificateBuilder()
         .subject_name(name)

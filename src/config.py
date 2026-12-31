@@ -9,8 +9,10 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, Literal
 
+from lyra.core.exceptions import ConfigError
+from lyra.utils.paths import load_yaml
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -19,9 +21,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-
-from lyra.core.exceptions import ConfigError
-from lyra.utils.paths import load_yaml
 
 ID_PATTERN = r"^[A-Za-z_][A-Za-z0-9_.-]*$"
 _ID_RE = re.compile(ID_PATTERN)
@@ -217,7 +216,7 @@ class MultipartFile(StrictModel):
     content_type: str | None = None
 
 
-MultipartEntry = Union[str, MultipartFile]
+MultipartEntry = str | MultipartFile
 
 
 def _normalize_multipart_value(value: Any) -> Any:
@@ -357,7 +356,7 @@ class CustomAuth(StrictModel):
 
 
 AuthConfig = Annotated[
-    Union[BasicAuth, BearerAuth, ApiKeyAuth, CustomAuth],
+    BasicAuth | BearerAuth | ApiKeyAuth | CustomAuth,
     Field(discriminator="type"),
 ]
 
@@ -490,7 +489,7 @@ class ScriptsConfig(StrictModel):
         return value
 
 
-ParamScalar = Union[str, int, float, bool]
+ParamScalar = str | int | float | bool
 
 
 class HttpRequestSpec(StrictModel):
@@ -615,7 +614,7 @@ class DependencyRef(StrictModel):
         return self
 
 
-DependencySpecValue = Union[str, DependencyRef]
+DependencySpecValue = str | DependencyRef
 
 
 class CollectionRequestRef(StrictModel):

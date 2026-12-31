@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterable
+from http.cookiejar import Cookie, CookieJar
 
 import httpx
-from http.cookiejar import Cookie, CookieJar
 
 
 def cookie_list(cookies: httpx.Cookies) -> list[Cookie]:

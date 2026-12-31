@@ -20,6 +20,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Lint
+        run: uv run ruff check src tests
+
       - name: Run framework test suite
         run: uv run pytest
 

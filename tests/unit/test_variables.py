@@ -3,13 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
+from lyra.config import load_environment_config
 from lyra.core.exceptions import UndefinedVariableError, VariableCycleError, VariableError
 from lyra.core.variables import VariablesAccessor
 from lyra.utils.redaction import Redactor
 from lyra.variables.environment import build_environment_values, parse_dotenv_text
 from lyra.variables.manager import Scope, VariableManager
-from lyra.config import load_environment_config
 
 
 def test_five_scope_priority_and_origin() -> None:

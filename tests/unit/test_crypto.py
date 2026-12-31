@@ -7,7 +7,6 @@ import hmac as stdlib_hmac
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-
 from lyra.core.exceptions import CryptoError, DecodingError, KeyLoadError
 from lyra.crypto import (
     SecurityWarning,

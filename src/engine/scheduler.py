@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from lyra.core.collection import TaskSpec
 from lyra.core.result import ErrorCategory, ErrorInfo, RunResult, TaskResult, TaskStatus
@@ -61,7 +61,7 @@ class Scheduler:
     ) -> RunResult:
         """Execute the task DAG and return results in configuration order."""
 
-        started_wall = datetime.now(timezone.utc)
+        started_wall = datetime.now(UTC)
         started_mono = time.monotonic()
         task_ids = [task.task_id for task in tasks]
         by_id = {task.task_id: task for task in tasks}

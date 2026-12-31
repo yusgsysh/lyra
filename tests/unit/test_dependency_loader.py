@@ -4,9 +4,13 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from lyra.core.collection import DependencySpec
-from lyra.core.exceptions import CycleError, DependencyError, MissingDependencyError, ScriptLoadError
+from lyra.core.exceptions import (
+    CycleError,
+    DependencyError,
+    MissingDependencyError,
+    ScriptLoadError,
+)
 from lyra.engine.dependency import DependencyGraph, validate_dependencies
 from lyra.scripting.loader import ScriptLoader
 
@@ -84,7 +88,7 @@ def test_script_loader_uses_normal_python_imports(tmp_path: Path) -> None:
         # Missing hooks/files fail by default; optional references may skip.
         with pytest.raises(ScriptLoadError, match="post_response"):
             loader.get_hook("scripts/hooks.py", "post_response")
-        with pytest.raises(ScriptLoadError, match="missing.py"):
+        with pytest.raises(ScriptLoadError, match=r"missing\.py"):
             loader.get_hook("scripts/missing.py", "pre_request")
         assert loader.get_hook("scripts/hooks.py", "post_response", optional=True) is None
         assert loader.get_hook("scripts/missing.py", "pre_request", optional=True) is None

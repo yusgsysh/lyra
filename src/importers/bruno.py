@@ -425,7 +425,7 @@ class BrunoImporter(BaseImporter):
         if env_dir.is_dir():
             used_env_slugs: set[str] = set()
             for env_path in sorted(env_dir.glob("*.bru")):
-                env_data, env_name = self._parse_environment(env_path, root, report)
+                env_data, _env_name = self._parse_environment(env_path, root, report)
                 if env_data is None:
                     continue
                 slug = unique_slug(slugify(env_path.stem, fallback="environment"), used_env_slugs)

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from lyra.core.exceptions import ConfigError, CycleError, MissingDependencyError
 from lyra.core.project import load_project, select_tasks
 from lyra.core.result import TaskStatus
@@ -368,7 +367,7 @@ def test_duplicate_task_id_rejected(http_project, make_request, tmp_path) -> Non
             {"id": "a", "file": "requests/a.yaml"},
         ],
     )
-    with pytest.raises(ConfigError, match="[Dd]uplicate"):
+    with pytest.raises(ConfigError, match=r"[Dd]uplicate"):
         validate_project(root)
 
 
@@ -576,7 +575,7 @@ def test_unknown_task_output_references_are_rejected_at_load(
             make_request("profile", url="{{base_url}}/echo?t={{tasks.login.missing}}"),
         ]
     )
-    with pytest.raises(ConfigError, match="login.*missing|missing.*login"):
+    with pytest.raises(ConfigError, match=r"login.*missing|missing.*login"):
         load_project(missing_output)
 
     unknown_task = http_project(

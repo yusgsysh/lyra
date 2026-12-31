@@ -8,7 +8,6 @@ from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-
 from lyra.core.exceptions import KeyLoadError
 from lyra.crypto.encoding import TextLike, to_bytes
 

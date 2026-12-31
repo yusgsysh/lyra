@@ -7,19 +7,15 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Optional
 
 import typer
-from rich.console import Console
-from rich.table import Table
-
 from lyra import __version__
 from lyra.config import load_project_config
 from lyra.core.exceptions import (
-    LyraError,
     ConfigError,
-    SecretsFileError,
+    LyraError,
     SecretsError,
+    SecretsFileError,
 )
 from lyra.core.project import (
     PROJECT_FILE,
@@ -51,6 +47,8 @@ from lyra.scripting.loader import ScriptLoader
 from lyra.utils.logging import configure_logging
 from lyra.utils.paths import resolve_project_path
 from lyra.utils.redaction import Redactor
+from rich.console import Console
+from rich.table import Table
 
 app = typer.Typer(
     name="lyra",
@@ -125,7 +123,7 @@ def _parse_assignments(values: list[str], option: str, *, require_value: bool = 
 @app.command()
 def init(
     directory: Path = typer.Argument(Path("."), help="Directory to initialize (default: current directory)."),
-    name: Optional[str] = typer.Option(None, "--name", help="Project name (default: directory name)."),
+    name: str | None = typer.Option(None, "--name", help="Project name (default: directory name)."),
 ) -> None:
     """Create a starter project in an empty directory (never overwrites project.yaml)."""
 
@@ -224,7 +222,7 @@ def init(
 @app.command()
 def validate(
     path: Path = typer.Argument(..., help="Project directory, project.yaml or request YAML file."),
-    env: Optional[str] = typer.Option(None, "-e", "--env", help="Environment to validate/load."),
+    env: str | None = typer.Option(None, "-e", "--env", help="Environment to validate/load."),
 ) -> None:
     """Validate project, collection, request, environment and dependency configuration."""
 
@@ -247,8 +245,8 @@ def validate(
 @app.command("list")
 def list_command(
     path: Path = typer.Argument(..., help="Project directory, project.yaml or request YAML file."),
-    env: Optional[str] = typer.Option(None, "-e", "--env", help="Environment to load."),
-    mode: Optional[str] = typer.Option(
+    env: str | None = typer.Option(None, "-e", "--env", help="Environment to load."),
+    mode: str | None = typer.Option(
         None, "--mode", help="Built-in tag mode: smoke, regression, integration, full."
     ),
     tags: list[str] = typer.Option(
@@ -307,7 +305,7 @@ def list_command(
 # ---------------------------------------------------------------------------
 
 
-def _write_report(report: str, output: Optional[Path], result, redactor: Redactor) -> None:
+def _write_report(report: str, output: Path | None, result, redactor: Redactor) -> None:
     if report == "json":
         reporter = JsonReporter()
         target = output or Path("lyra-report.json")
@@ -331,8 +329,8 @@ def _write_report(report: str, output: Optional[Path], result, redactor: Redacto
 @app.command()
 def run(
     path: Path = typer.Argument(..., help="Project directory, project.yaml or request YAML file."),
-    env: Optional[str] = typer.Option(None, "-e", "--env", help="Environment name to load."),
-    mode: Optional[str] = typer.Option(
+    env: str | None = typer.Option(None, "-e", "--env", help="Environment name to load."),
+    mode: str | None = typer.Option(
         None, "--mode", help="Built-in tag mode: smoke, regression, integration, full."
     ),
     tags: list[str] = typer.Option(
@@ -346,7 +344,7 @@ def run(
         "--exclude-tags",
         help="Tags to exclude (comma-separated or repeatable; any match excludes the request).",
     ),
-    workers: Optional[int] = typer.Option(None, "--workers", help="Maximum concurrent requests."),
+    workers: int | None = typer.Option(None, "--workers", help="Maximum concurrent requests."),
     var: list[str] = typer.Option(
         [], "--var", help="Override a variable: NAME=VALUE (repeatable, runtime scope)."
     ),
@@ -356,10 +354,10 @@ def run(
     report: str = typer.Option(
         "terminal", "--report", help="Report format: terminal, json, junit or html."
     ),
-    output: Optional[Path] = typer.Option(
+    output: Path | None = typer.Option(
         None, "--output", "-o", help="Report output path (for json/junit/html)."
     ),
-    timeout: Optional[float] = typer.Option(
+    timeout: float | None = typer.Option(
         None,
         "--timeout",
         help=(
@@ -472,7 +470,7 @@ def import_bruno(
         help="Bruno collection directory (bruno.json or opencollection.yml/.yaml).",
     ),
     output: Path = typer.Option(..., "--output", "-o", help="Output directory for the YAML project."),
-    name: Optional[str] = typer.Option(None, "--name", help="Override the project name."),
+    name: str | None = typer.Option(None, "--name", help="Override the project name."),
 ) -> None:
     """Import a Bruno collection. JavaScript is extracted, never executed or translated."""
 
@@ -493,7 +491,7 @@ def import_opencollection(
         help="OpenCollection directory (contains opencollection.yml or .yaml).",
     ),
     output: Path = typer.Option(..., "--output", "-o", help="Output directory for the YAML project."),
-    name: Optional[str] = typer.Option(None, "--name", help="Override the project name."),
+    name: str | None = typer.Option(None, "--name", help="Override the project name."),
 ) -> None:
     """Import a Bruno OpenCollection (YAML) collection."""
 
@@ -517,7 +515,7 @@ def import_postman(
         "-e",
         help="Postman environment JSON file (repeatable).",
     ),
-    name: Optional[str] = typer.Option(None, "--name", help="Override the project name."),
+    name: str | None = typer.Option(None, "--name", help="Override the project name."),
 ) -> None:
     """Import a Postman Collection v2.1 and optional Postman environment files."""
 
@@ -598,7 +596,7 @@ def secrets_init(
 @secrets_app.command("set")
 def secrets_set(
     name: str = typer.Argument(..., help="Secret name."),
-    value: Optional[str] = typer.Argument(None, help="Secret value (omit to be prompted securely)."),
+    value: str | None = typer.Argument(None, help="Secret value (omit to be prompted securely)."),
     project: Path = typer.Option(Path("."), "--project", "-p", help="Project directory or project.yaml."),
 ) -> None:
     """Add or update a secret (value is never echoed)."""

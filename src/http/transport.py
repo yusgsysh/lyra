@@ -5,7 +5,6 @@ from __future__ import annotations
 from http.cookiejar import Cookie
 
 import httpx
-
 from lyra.http.cookies import cookies_from_list
 from lyra.http.models import HTTPClientConfig
 

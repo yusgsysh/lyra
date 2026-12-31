@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.cookiejar import Cookie
 
 from lyra.core.collection import TaskSpec, output_reference
@@ -123,7 +123,7 @@ class TaskWorker:
     ) -> TaskResult:
         """Run a task; dependency mapping errors and unexpected failures are contained."""
 
-        started_wall = datetime.now(timezone.utc)
+        started_wall = datetime.now(UTC)
         started_mono = time.monotonic()
         try:
             runtime, cookies = self._build_input(task, dependency_results)

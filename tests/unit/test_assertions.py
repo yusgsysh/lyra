@@ -4,7 +4,6 @@ import dataclasses
 import json
 
 import pytest
-
 from lyra.config import AssertionSpec
 from lyra.core.assertions import (
     evaluate_assertion,

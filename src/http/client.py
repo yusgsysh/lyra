@@ -14,7 +14,6 @@ from typing import Any, BinaryIO
 from urllib.parse import urlencode
 
 import httpx
-
 from lyra.core.exceptions import HTTPTransportError, RequestBuildError
 from lyra.core.request import (
     FileBody,
@@ -178,7 +177,7 @@ def _encode_body(
                         f"--{boundary}\r\n"
                         f'Content-Disposition: form-data; name="{escaped_name}"\r\n\r\n'
                         f"{item}\r\n"
-                    ).encode("utf-8")
+                    ).encode()
                 )
         chunks.append(f"--{boundary}--\r\n".encode("ascii"))
         headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"

@@ -6,10 +6,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
-
 from lyra import __version__
 from lyra.cli import app
+from typer.testing import CliRunner
 
 runner = CliRunner()
 

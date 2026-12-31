@@ -21,7 +21,7 @@ from lyra.core.exceptions import LyraError, ScriptLoadError
 from lyra.utils.paths import resolve_project_path
 
 _lock = threading.RLock()
-_import_scopes: dict[Path, "_ImportScope"] = {}
+_import_scopes: dict[Path, _ImportScope] = {}
 
 
 class _ImportScope:
@@ -158,7 +158,7 @@ class ScriptLoader:
             if cached is not None:
                 return cached
             digest = hashlib.sha1(
-                f"{module_scope}\0{resolved}".encode("utf-8")
+                f"{module_scope}\0{resolved}".encode()
             ).hexdigest()[:16]
             module_name = f"_lyra_user_script_{digest}"
             spec = importlib.util.spec_from_file_location(module_name, resolved)
@@ -170,7 +170,7 @@ class ScriptLoader:
             sys.modules[module_name] = module
             try:
                 spec.loader.exec_module(module)
-            except BaseException as exc:  # noqa: BLE001 - script top-level failures are wrapped
+            except BaseException as exc:
                 sys.modules.pop(module_name, None)
                 try:
                     relative = str(resolved.relative_to(self.root))

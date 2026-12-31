@@ -60,9 +60,8 @@ def test_no_assertions_fails_by_default_and_can_be_allowed(http_project, run_pro
 
 
 def test_validate_requires_scripts_and_hooks_unless_optional(http_project, make_request) -> None:
-    from typer.testing import CliRunner
-
     from lyra.cli import app
+    from typer.testing import CliRunner
 
     runner = CliRunner()
 

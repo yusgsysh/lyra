@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from lyra.core.result import RunResult, TaskStatus
+from lyra.reporting.base import Reporter, sanitize_task
+from lyra.utils.redaction import Redactor
 from rich.console import Console, Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
-
-from lyra.core.result import RunResult, TaskStatus
-from lyra.reporting.base import Reporter, sanitize_task
-from lyra.utils.redaction import Redactor
 
 _STATUS_STYLES = {
     TaskStatus.PASSED: "bold green",

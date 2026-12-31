@@ -109,7 +109,7 @@ def invoke_hook(
                 traceback=format_exception_brief(exc),
             ),
         )
-    except BaseException as exc:  # noqa: BLE001 - script failures must never crash the scheduler
+    except BaseException as exc:
         return HookOutcome(
             ran=True,
             error=ErrorInfo(

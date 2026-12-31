@@ -5,7 +5,6 @@ import stat
 from pathlib import Path
 
 import pytest
-
 from lyra.config import SecretRef
 from lyra.core.exceptions import (
     SecretNotFoundError,
@@ -14,8 +13,8 @@ from lyra.core.exceptions import (
     SecretsFileError,
 )
 from lyra.core.secrets import (
-    PBKDF2_ITERATIONS,
     PASSPHRASE_ENV,
+    PBKDF2_ITERATIONS,
     SecretManager,
     SecretsStore,
     resolve_passphrase,

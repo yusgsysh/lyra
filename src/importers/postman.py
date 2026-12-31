@@ -590,7 +590,8 @@ class PostmanImporter(BaseImporter):
             if value in (None, ""):
                 continue
             pattern = r"(?<![A-Za-z0-9_]):" + re.escape(key) + r"(?![A-Za-z0-9_])"
-            url = re.sub(pattern, lambda _m: _as_text(value), url)
+            replacement = _as_text(value)
+            url = re.sub(pattern, lambda _m, r=replacement: r, url)
 
         # If Postman supplies a structured query list, move it into params.
         if query_entries is not None:

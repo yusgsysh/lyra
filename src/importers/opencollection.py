@@ -909,7 +909,7 @@ class OpenCollectionImporter(BaseImporter):
                 if value == "":
                     continue
                 pattern = r"(?<![A-Za-z0-9_]):" + re.escape(key) + r"(?![A-Za-z0-9_])"
-                url = re.sub(pattern, lambda _match: value, url)
+                url = re.sub(pattern, lambda _match, replacement=value: replacement, url)
 
         if query_entries:
             parts = urlsplit(url)

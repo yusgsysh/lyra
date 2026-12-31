@@ -20,7 +20,6 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import padding as sym_padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 from lyra.core.exceptions import CryptoError, DecodingError
 from lyra.crypto.encoding import TextLike, decode_encoded, encode_bytes, to_bytes, to_text
 

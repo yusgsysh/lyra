@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -114,7 +114,7 @@ class MigrationReport:
         return {
             "schema_version": "1",
             "source": {"format": self.source_format, "name": self.source_name},
-            "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "summary": self.counts(),
             "items": [item.to_dict() for item in self.items],
         }

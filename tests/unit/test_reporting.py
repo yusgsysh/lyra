@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import json
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
-
-from rich.console import Console
+from datetime import UTC, datetime
 
 from lyra.core.assertions import AssertionResult
 from lyra.core.result import ErrorCategory, ErrorInfo, RunResult, TaskResult, TaskStatus
@@ -14,10 +12,11 @@ from lyra.reporting.json import JsonReporter
 from lyra.reporting.junit import JUnitReporter
 from lyra.reporting.terminal import TerminalReporter
 from lyra.utils.redaction import Redactor
+from rich.console import Console
 
 
 def sample_run() -> tuple[RunResult, Redactor]:
-    started = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    started = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     redactor = Redactor()
     for secret in ("bearer-secret-xyz", "hunter2-password", "query-secret-789", "cookie-secret-abc", "vault-secret"):
         redactor.add_sensitive(secret)

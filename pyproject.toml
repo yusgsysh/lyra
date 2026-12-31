@@ -51,6 +51,7 @@ package-dir = { "lyra" = "src" }
 [dependency-groups]
 dev = [
     "pytest>=8.2",
+    "ruff>=0.8",
 ]
 
 [tool.pytest.ini_options]
@@ -59,3 +60,32 @@ addopts = "-ra"
 filterwarnings = [
     "ignore::DeprecationWarning:httpx.*",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Keep the default correctness rules plus a small, high-signal set.
+# E501 is excluded from enforcement because the project's existing code style
+# predates it; 335 existing lines exceed 100 chars and reflowing them all is
+# not worth the churn.  B008 (typer calls in defaults) and TRY004 (pydantic
+# validators raising ValueError) are idiomatic for this stack.
+select = [
+    "E", "F", "W",   # pycodestyle/pyflakes
+    "I",             # import order
+    "B",             # bugbear
+    "UP",            # pyupgrade
+    "RUF",           # ruff-specific
+]
+ignore = [
+    "E501",  # long lines are pre-existing style; see comment above
+    "B008",  # typer.Option/typer.Argument in parameter defaults is the typer idiom
+    "TRY004",# config validators raise ValueError by design (mapped to ConfigError)
+    "B017",  # pytest.raises(Exception) on pydantic validation is intentional there
+    "BLE001",# defensive broad catches are deliberate in the engine/executor
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B017"]
