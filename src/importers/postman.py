@@ -26,6 +26,7 @@ from lyra.importers.base import (
     slugify,
     unique_slug,
 )
+from lyra.utils.redaction import is_sensitive_key
 
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 _HOOKS = {
@@ -1108,6 +1109,20 @@ class PostmanImporter(BaseImporter):
                 continue
             value = entry.get("value")
             variables[key] = "" if value is None else value
+            if value and is_sensitive_key(key):
+                # The value will be written into the generated YAML in
+                # plaintext because Postman did not mark it as type=secret.
+                # Runtime output is masked (credential-like name), but the
+                # at-rest copy in a committed file is a leak risk: flag it.
+                report.add(
+                    MigrationStatus.MANUAL,
+                    "secret",
+                    label,
+                    f"Environment variable {key!r} has a credential-like name but was not "
+                    f"typed as 'secret' in Postman, so its value was copied into the "
+                    f"generated YAML in plaintext. Move it to an environment secret or "
+                    f"'lyra secrets' before committing the project.",
+                )
         document: dict[str, Any] = {"version": "1", "name": slug}
         if variables:
             document["variables"] = variables

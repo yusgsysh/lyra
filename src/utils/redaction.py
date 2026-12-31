@@ -24,7 +24,10 @@ _SENSITIVE_KEY_RE = re.compile(
     r"(authorization|cookie|password|passwd|pwd|secret|"
     r"token(?!s\b|_?(?:count|limit|ttl|type|length|len|expires?|expiry))|"
     r"api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret|"
-    r"credential|x-api-key|session[-_]?id)",
+    r"credential|x-api-key|session[-_]?id|"
+    # Bare forms: 'key' and 'auth' as standalone words (Google-style ?key=...,
+    # 'Auth' headers).  Lookarounds avoid 'sort_key', 'keyspace', 'author'.
+    r"(?<![a-z_-])key(?![a-z_-])|(?<![a-z_-])auth(?![a-z_-]))",
     re.IGNORECASE,
 )
 
@@ -143,7 +146,20 @@ class Redactor:
                 (k, MASK if self.is_sensitive_key(k) else self.redact_text(v)) for k, v in pairs
             ]
             query = urlencode(redacted_pairs, doseq=True, safe="*")
-        rebuilt = urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
+        fragment = parts.fragment
+        if fragment:
+            # OAuth implicit-style flows put access tokens in the fragment
+            # (#access_token=...); apply the same key-based masking as queries.
+            frag_pairs = parse_qsl(fragment, keep_blank_values=True)
+            if frag_pairs:
+                redacted_frag = [
+                    (k, MASK if self.is_sensitive_key(k) else self.redact_text(v))
+                    for k, v in frag_pairs
+                ]
+                fragment = urlencode(redacted_frag, doseq=True, safe="*")
+            else:
+                fragment = self.redact_text(fragment)
+        rebuilt = urlunsplit((parts.scheme, netloc, parts.path, query, fragment))
         return self.redact_text(rebuilt)
 
     def redact_target(self, target: str, value: Any) -> Any:

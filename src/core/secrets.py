@@ -11,8 +11,10 @@ import base64
 import getpass
 import json
 import os
+import stat
 import sys
 import threading
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,7 @@ from lyra.core.exceptions import (
     SecretsFileError,
 )
 from lyra.core.variables import VariableManager
+from lyra.crypto.aes import SecurityWarning
 from lyra.utils.paths import write_text_atomic
 from lyra.utils.redaction import Redactor
 from lyra.variables.manager import Scope
@@ -104,6 +107,22 @@ def _validate_iterations(iterations: Any) -> int:
     return iterations
 
 
+def _warn_if_world_readable(path: Path) -> None:
+    """Warn when the secrets file is readable by group/other (weakened backup, bad sync)."""
+
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:  # pragma: no cover - stat just succeeded moments ago
+        return
+    if mode & 0o044:
+        warnings.warn(
+            f"Secrets file {path} is readable by group/other (mode {oct(mode)}). "
+            "Restore 0600 permissions: chmod 600 " + str(path),
+            SecurityWarning,
+            stacklevel=3,
+        )
+
+
 class SecretsStore:
     """Load, modify and persist an encrypted secrets file."""
 
@@ -153,6 +172,7 @@ class SecretsStore:
             raise SecretsFileError(
                 f"Secrets file not found: {path}. Run 'lyra secrets init' first."
             )
+        _warn_if_world_readable(path)
         try:
             envelope = json.loads(path.read_text(encoding="utf-8"))
         except OSError as exc:

@@ -29,7 +29,13 @@ class RedactingFilter(logging.Filter):
             message = str(record.msg)
         record.msg = self.redactor.redact_text(message)
         record.args = ()
-        if record.exc_text:
+        if record.exc_info and not record.exc_text:
+            # Handlers format exc_info lazily (after this filter runs), so
+            # pre-format the traceback here to redact it before emission.
+            record.exc_text = self.redactor.redact_text(
+                logging.Formatter().formatException(record.exc_info)
+            )
+        elif record.exc_text:
             record.exc_text = self.redactor.redact_text(record.exc_text)
         return True
 
