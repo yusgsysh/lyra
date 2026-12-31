@@ -78,7 +78,7 @@ def sanitize_error(error: ErrorInfo, redactor: Redactor) -> dict[str, Any]:
 
 def sanitize_task(task: TaskResult, redactor: Redactor) -> dict[str, Any]:
     return {
-        "id": task.task_id,
+        "id": redactor.redact_text(task.task_id),
         "name": redactor.redact_text(task.name),
         "status": task.status.value,
         "passed": task.passed,

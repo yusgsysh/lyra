@@ -30,6 +30,40 @@ def _find_closing_quote(text: str, quote: str) -> int:
     return -1
 
 
+_DOUBLE_QUOTE_ESCAPES = {
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    '"': '"',
+    "\\": "\\",
+}
+
+
+def _unescape_double_quoted(text: str) -> str:
+    """Decode the supported double-quote escapes in a single pass.
+
+    A single pass matters for inputs like ``\\\\n`` (an escaped backslash
+    followed by ``n``), which must stay literal rather than becoming a
+    newline through chained replacements.
+    """
+
+    pieces: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char == "\\" and index + 1 < length:
+            escaped = text[index + 1]
+            mapped = _DOUBLE_QUOTE_ESCAPES.get(escaped)
+            if mapped is not None:
+                pieces.append(mapped)
+                index += 2
+                continue
+        pieces.append(char)
+        index += 1
+    return "".join(pieces)
+
+
 @dataclass(frozen=True, slots=True)
 class EnvValue:
     name: str
@@ -66,13 +100,7 @@ def parse_dotenv_text(text: str) -> dict[str, str]:
                 raise ConfigError(f"Unexpected text after quoted value in .env line {line_no}")
             inner = raw_value[1:end]
             if quote == '"':
-                inner = (
-                    inner.replace("\\n", "\n")
-                    .replace("\\r", "\r")
-                    .replace("\\t", "\t")
-                    .replace('\\"', '"')
-                    .replace("\\\\", "\\")
-                )
+                inner = _unescape_double_quoted(inner)
             values[key] = inner
         else:
             # Strip an unquoted trailing comment preceded by whitespace.

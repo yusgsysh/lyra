@@ -572,6 +572,17 @@ def load_project(path: str | Path, *, env_name: str | None = None) -> LoadedProj
 # ---------------------------------------------------------------------------
 
 
+def _validate_verify_tls(root: Path, verify: bool | str | None, *, label: str) -> None:
+    if not isinstance(verify, str):
+        return
+    try:
+        path = resolve_project_path(root, verify, must_exist=True)
+    except ConfigError as exc:
+        raise ConfigError(f"{label}: invalid TLS CA bundle path: {exc.message}") from exc
+    if not path.is_file():
+        raise ConfigError(f"{label}: TLS CA bundle path is not a file: {verify}")
+
+
 def _validate_script_paths(root: Path, request: RequestConfig, loader: object | None = None) -> None:
     from lyra.scripting.loader import ScriptLoader
 
@@ -618,12 +629,21 @@ def validate_project(path: str | Path, *, env_name: str | None = None) -> Valida
             if env_config.env_file:
                 resolve_project_path(loaded.root, env_config.env_file, must_exist=True)
             environments.append(name)
-        # Environment referenced by default must exist even when no env was selected.
+        # Environment referenced by default must exist even when another env was selected.
         default = loaded.config.environments.default
-        if env_name is None and default is not None and default not in environments:
+        if default is not None and default not in environments:
             _load_environment_config(loaded.root, loaded.config, default)
     elif loaded.environment_name is not None:
         environments.append(loaded.environment_name)
+    _validate_verify_tls(
+        loaded.root, loaded.config.settings.verify_tls, label="project settings"
+    )
+    for task in loaded.tasks:
+        _validate_verify_tls(
+            loaded.root,
+            task.request.request.verify_tls,
+            label=f"request {task.task_id!r}",
+        )
     from lyra.scripting.loader import ScriptLoader
 
     with ScriptLoader(loaded.root) as script_loader:

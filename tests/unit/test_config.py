@@ -93,6 +93,135 @@ def test_yaml_duplicate_keys_are_rejected(tmp_path: Path) -> None:
         load_yaml(path)
 
 
+def test_yaml_unhashable_mapping_keys_are_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "unhashable.yaml"
+    path.write_text("a: 1\n[1, 2]: value\n")
+    with pytest.raises(ConfigError, match="unhashable"):
+        load_yaml(path)
+
+
+def test_timeout_values_must_be_finite_and_positive() -> None:
+    for value in (-1, 0, float("nan"), float("inf")):
+        with pytest.raises(Exception, match="timeout"):
+            Settings.model_validate({"timeout": value})
+        with pytest.raises(Exception, match="timeout"):
+            RequestConfig.model_validate(
+                _request(request={"method": "GET", "url": "http://example.test", "timeout": value})
+            )
+    with pytest.raises(Exception, match="timeout values must be numbers"):
+        Settings.model_validate({"timeout": {"read": True}})
+    with pytest.raises(Exception):
+        Settings.model_validate({"timeout": {"read": float("inf")}})
+    with pytest.raises(Exception, match="workers must be an integer"):
+        Settings.model_validate({"workers": True})
+    with pytest.raises(Exception, match="attempts must be an integer"):
+        Settings.model_validate({"retry": {"attempts": True}})
+
+
+def test_reserved_extract_target_rejected() -> None:
+    with pytest.raises(Exception, match="reserved"):
+        RequestConfig.model_validate(_request(extract={"tasks.other.value": "status"}))
+
+
+def test_validate_checks_default_environment_and_ca_bundle_paths(tmp_path: Path) -> None:
+    (tmp_path / "project.yaml").write_text(
+        """
+version: "1"
+name: Checked
+environments:
+  default: missing
+collections:
+  - name: Main
+    file: collections/main.yaml
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "environments").mkdir()
+    (tmp_path / "environments" / "test.yaml").write_text("name: test\n", encoding="utf-8")
+    (tmp_path / "collections").mkdir()
+    (tmp_path / "collections" / "main.yaml").write_text(
+        "version: '1'\nname: Main\nrequests:\n  - id: ping\n    file: requests/ping.yaml\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "requests").mkdir()
+    ping = tmp_path / "requests" / "ping.yaml"
+    ping.write_text(
+        """
+version: "1"
+id: ping
+name: Ping
+request:
+  method: GET
+  url: http://example.test/ping
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="missing"):
+        validate_project(tmp_path, env_name="test")
+
+    (tmp_path / "project.yaml").write_text(
+        """
+version: "1"
+name: Checked
+environments:
+  default: test
+collections:
+  - name: Main
+    file: collections/main.yaml
+""",
+        encoding="utf-8",
+    )
+    assert validate_project(tmp_path, env_name="test").environment == "test"
+
+    ping.write_text(
+        """
+version: "1"
+id: ping
+name: Ping
+request:
+  method: GET
+  url: "https://example.test/ping"
+  verify_tls: certs/missing.pem
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="CA bundle"):
+        validate_project(tmp_path, env_name="test")
+
+    (tmp_path / "certs").mkdir()
+    (tmp_path / "certs" / "ca.pem").write_text("dummy", encoding="utf-8")
+    ping.write_text(
+        """
+version: "1"
+id: ping
+name: Ping
+request:
+  method: GET
+  url: "https://example.test/ping"
+  verify_tls: certs/ca.pem
+""",
+        encoding="utf-8",
+    )
+    assert validate_project(tmp_path, env_name="test").requests == 1
+
+    (tmp_path / "project.yaml").write_text(
+        """
+version: "1"
+name: Checked
+settings:
+  verify_tls: certs/missing-project.pem
+environments:
+  default: test
+collections:
+  - name: Main
+    file: collections/main.yaml
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="CA bundle"):
+        validate_project(tmp_path, env_name="test")
+
+
 def test_assertions_schema_requires_exactly_one_operator() -> None:
     cfg = RequestConfig.model_validate(
         _request(

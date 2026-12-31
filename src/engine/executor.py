@@ -212,9 +212,12 @@ class RequestExecutor:
         verify: bool | str = spec.verify_tls if spec.verify_tls is not None else settings.verify_tls
         if isinstance(verify, str):
             try:
-                verify = str(resolve_project_path(self.setup.root, verify, must_exist=True))
+                ca_path = resolve_project_path(self.setup.root, verify, must_exist=True)
             except LyraError as exc:
                 raise ConfigError(f"Invalid TLS CA bundle path: {exc.message}") from exc
+            if not ca_path.is_file():
+                raise ConfigError(f"Invalid TLS CA bundle path: not a file: {verify}")
+            verify = str(ca_path)
         proxy = spec.proxy if spec.proxy is not None else settings.proxy
         trust_env = spec.trust_env if spec.trust_env is not None else settings.trust_env
         max_upload_bytes = (

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+import math
 import re
 import sys
 import time
@@ -383,8 +384,8 @@ def run(
         )
     if workers is not None and workers < 1:
         raise typer.BadParameter("must be at least 1", param_hint="'--workers'")
-    if timeout is not None and timeout <= 0:
-        raise typer.BadParameter("must be greater than 0", param_hint="'--timeout'")
+    if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+        raise typer.BadParameter("must be a finite number greater than 0", param_hint="'--timeout'")
     try:
         required_tags(mode, tags)
     except ConfigError as exc:

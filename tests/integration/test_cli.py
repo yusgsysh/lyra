@@ -75,6 +75,13 @@ def test_init_validate_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert (cwd_project / "project.yaml").is_file()
 
 
+def test_run_rejects_non_finite_timeout(tmp_path: Path) -> None:
+    for value in ("nan", "inf", "-inf", "0"):
+        result = invoke("run", tmp_path, "--timeout", value)
+        assert result.exit_code == 2, result.output
+        assert "finite" in result.output or "greater than 0" in result.output
+
+
 def test_validate_reports_configuration_errors(tmp_path: Path) -> None:
     missing = invoke("validate", tmp_path / "nope")
     assert missing.exit_code == 1 and "does not exist" in missing.output

@@ -123,7 +123,7 @@ class TerminalReporter(Reporter):
             panels.append(
                 Panel(
                     Group(*lines),
-                    title=Text(f"{task.task_id} - {task.name}", style="bold red"),
+                    title=Text(f"{data['id']} - {data['name']}", style="bold red"),
                     title_align="left",
                     border_style="red",
                 )
@@ -137,7 +137,7 @@ class TerminalReporter(Reporter):
                 reason = redactor.redact_text(task.skip_reason or task.status.value)
                 notes.append(
                     Text(
-                        f"{task.status.value}: {task.task_id} - {reason}",
+                        f"{task.status.value}: {redactor.redact_text(task.task_id)} - {reason}",
                         style=_STATUS_STYLES.get(task.status, ""),
                     )
                 )

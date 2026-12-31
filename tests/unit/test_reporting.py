@@ -243,6 +243,32 @@ def test_terminal_report_and_redaction() -> None:
     assert "status_fail" in rendered
 
 
+def test_terminal_failure_panel_redacts_task_id_and_name() -> None:
+    secret = "panel-secret-value-9f2c"
+    redactor = Redactor()
+    redactor.add_sensitive(secret)
+    task = TaskResult(
+        task_id=f"task_{secret}",
+        name=f"Name {secret}",
+        status=TaskStatus.FAILED,
+        method="GET",
+        url="https://api.test/error",
+        errors=[ErrorInfo(type="RuntimeError", category="script", message=f"boom {secret}")],
+    )
+    result = RunResult(
+        project_name="p",
+        environment=None,
+        mode=None,
+        tags_filter=[],
+        workers=1,
+        started_at=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
+        duration_ms=1.0,
+        tasks=[task],
+    )
+    text = TerminalReporter().render(result, redactor)
+    assert secret not in text
+
+
 def test_report_dict_and_write_file(tmp_path) -> None:
     result, redactor = sample_run()
     data = build_report_dict(result, redactor)

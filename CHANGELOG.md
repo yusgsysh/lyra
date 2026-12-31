@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/).
   import support through `lyra import opencollection` and auto-detection in `lyra import bruno`.
 - `ignore_ssl_errors` project/request setting (default `false`) as an explicit switch to skip
   TLS certificate verification, mapped onto `verify_tls`.
+- Ruff lint tooling (`ruff check src tests`) in development dependencies and CI.
+- `SecurityWarning` when `secrets.enc` is readable by group/other.
 
 ### Changed
 
@@ -32,6 +34,24 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Reports include end-to-end `duration_ms`, retry-inclusive `request_duration_ms` and final-attempt
   `response_time_ms`; `response_time` assertions remain final-attempt.
 - Topological ordering uses a min-heap keyed by configuration position.
+- `lyra validate` now always checks the default environment and TLS CA bundle paths, even when a
+  different environment is selected.
+- Timeout values must be finite and positive; boolean values are rejected for numeric settings.
+- Importer walkers skip symbolic links (recorded as `unsupported`) to avoid cycles or escaping the
+  source; Bruno/OpenCollection importers flag credential-like plaintext environment values like
+  Postman does.
+- CI runs `uv run ruff check src tests` before the test suite.
+
+### Fixed
+
+- Redact secrets in terminal failure-panel task IDs/names and all report task IDs.
+- Redact exception tracebacks in log records before handlers format them, and mask URL fragment
+  credentials and bare `key`/`auth` fields in redaction.
+- Report unhashable YAML mapping keys as a configuration error instead of an uncaught `TypeError`.
+- Reject extract targets using the reserved `tasks.` prefix.
+- Decode `.env` double-quoted escapes in a single pass (`\\n` stays literal).
+- Skip retryable HTTP status retries once the run deadline has passed.
+- Validate TLS CA bundle paths are regular files at runtime as well as validation time.
 
 ## [0.1.0] - 2026-12-30
 

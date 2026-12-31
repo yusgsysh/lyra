@@ -138,6 +138,25 @@ def test_dotenv_parser() -> None:
     }
 
 
+def test_dotenv_double_quote_escapes_are_decoded_once() -> None:
+    parsed = parse_dotenv_text(
+        r'''
+        NEWLINE="a\nb"
+        TAB="a\tb"
+        QUOTE="say \"hi\""
+        BACKSLASH="C:\\Users\\name"
+        ESCAPED_N="\\n"
+        UNKNOWN="a\qb"
+        '''
+    )
+    assert parsed["NEWLINE"] == "a\nb"
+    assert parsed["TAB"] == "a\tb"
+    assert parsed["QUOTE"] == 'say "hi"'
+    assert parsed["BACKSLASH"] == "C:\\Users\\name"
+    assert parsed["ESCAPED_N"] == "\\n"
+    assert parsed["UNKNOWN"] == "a\\qb"
+
+
 def test_environment_precedence_and_injection(tmp_path: Path) -> None:
     env_file = tmp_path / "env.yaml"
     env_file.write_text(

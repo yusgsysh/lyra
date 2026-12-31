@@ -30,6 +30,7 @@ from lyra.importers.base import (
 )
 from lyra.importers.bruno import convert_assertion
 from lyra.utils.paths import load_yaml
+from lyra.utils.redaction import is_sensitive_key
 
 _CONFIG_NAMES = ("opencollection.yml", "opencollection.yaml")
 _FOLDER_NAMES = ("folder.yml", "folder.yaml")
@@ -241,9 +242,15 @@ class OpenCollectionImporter(BaseImporter):
         # Environments: directory files and optional inline config.environments.
         env_docs: list[tuple[str, str, dict[str, Any]]] = []
         env_dir = root / "environments"
-        if env_dir.is_dir():
+        if env_dir.is_dir() and not env_dir.is_symlink():
             for env_path in sorted(
-                (p for p in env_dir.iterdir() if p.is_file() and p.suffix.lower() in (".yml", ".yaml")),
+                (
+                    p
+                    for p in env_dir.iterdir()
+                    if p.is_file()
+                    and not p.is_symlink()
+                    and p.suffix.lower() in (".yml", ".yaml")
+                ),
                 key=lambda p: p.name,
             ):
                 env_data = _load_mapping(env_path)
@@ -535,6 +542,14 @@ class OpenCollectionImporter(BaseImporter):
             if config_file is not None and entry.name == config_file.name:
                 continue
             if entry.name in _FOLDER_NAMES:
+                continue
+            if entry.is_symlink():
+                report.add(
+                    MigrationStatus.UNSUPPORTED,
+                    "file",
+                    entry.relative_to(root).as_posix(),
+                    "Symbolic link was not followed and was skipped",
+                )
                 continue
             if entry.is_dir():
                 if find_opencollection_config(entry) is not None:
@@ -1731,9 +1746,20 @@ class OpenCollectionImporter(BaseImporter):
                         "'encrypted' after running 'lyra secrets init/set').",
                     )
                     continue
-                variables[name] = _typed_value(
+                converted = _typed_value(
                     item.get("value"), source=source, name=name, report=report
                 )
+                variables[name] = converted
+                if converted not in (None, "") and is_sensitive_key(name):
+                    report.add(
+                        MigrationStatus.MANUAL,
+                        "secret",
+                        source,
+                        f"Environment variable {name!r} has a credential-like name but was not "
+                        f"marked as secret in OpenCollection, so its value was copied into the "
+                        f"generated YAML in plaintext. Move it to an environment secret or "
+                        f"'lyra secrets' before committing the project.",
+                    )
         elif raw_variables is not None:
             report.add(
                 MigrationStatus.UNSUPPORTED,

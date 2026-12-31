@@ -27,6 +27,7 @@ from lyra.importers.base import (
     slugify,
     unique_slug,
 )
+from lyra.utils.redaction import is_sensitive_key
 
 _METHOD_BLOCKS = {
     "get": "GET",
@@ -422,9 +423,17 @@ class BrunoImporter(BaseImporter):
 
         # Environments
         env_dir = root / "environments"
-        if env_dir.is_dir():
+        if env_dir.is_dir() and not env_dir.is_symlink():
             used_env_slugs: set[str] = set()
             for env_path in sorted(env_dir.glob("*.bru")):
+                if env_path.is_symlink():
+                    report.add(
+                        MigrationStatus.UNSUPPORTED,
+                        "environment",
+                        env_path.relative_to(root).as_posix(),
+                        "Symbolic link was not followed and was skipped",
+                    )
+                    continue
                 env_data, _env_name = self._parse_environment(env_path, root, report)
                 if env_data is None:
                     continue
@@ -574,6 +583,14 @@ class BrunoImporter(BaseImporter):
             if is_root and entry.name in ("environments", "bruno.json", "collection.bru"):
                 continue
             if entry.name in ignore:
+                continue
+            if entry.is_symlink():
+                report.add(
+                    MigrationStatus.UNSUPPORTED,
+                    "file",
+                    entry.relative_to(root).as_posix(),
+                    "Symbolic link was not followed and was skipped",
+                )
                 continue
             if entry.is_dir():
                 self._walk(
@@ -1282,6 +1299,16 @@ class BrunoImporter(BaseImporter):
         for pair in _parse_pairs(blocks.get("vars", "")):
             if pair.enabled:
                 variables[pair.key] = pair.value
+                if pair.value and is_sensitive_key(pair.key):
+                    report.add(
+                        MigrationStatus.MANUAL,
+                        "secret",
+                        source_rel,
+                        f"Environment variable {pair.key!r} has a credential-like name but was "
+                        f"not declared under 'vars:secret', so its value was copied into the "
+                        f"generated YAML in plaintext. Move it to an environment secret or "
+                        f"'lyra secrets' before committing the project.",
+                    )
             else:
                 report.add(
                     MigrationStatus.PARTIAL,

@@ -6,6 +6,7 @@ executing a project can never modify the configuration that was read from disk.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -67,19 +68,33 @@ def _stringify_scalars(mapping: Any, field: str) -> Any:
 
 
 class TimeoutConfig(StrictModel):
-    connect: float = Field(default=5.0, gt=0)
-    read: float = Field(default=30.0, gt=0)
-    write: float = Field(default=30.0, gt=0)
-    pool: float = Field(default=5.0, gt=0)
+    connect: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    read: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    write: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    pool: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+
+    @field_validator("connect", "read", "write", "pool", mode="before")
+    @classmethod
+    def _reject_bool(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("timeout values must be numbers")
+        return value
 
 
 class RetryConfig(StrictModel):
     attempts: int = Field(default=1, ge=1, le=100)
-    delay: float = Field(default=0.0, ge=0)
-    backoff: float = Field(default=1.0, ge=1.0)
-    max_delay: float | None = Field(default=None, ge=0)
+    delay: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    backoff: float = Field(default=1.0, ge=1.0, allow_inf_nan=False)
+    max_delay: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     retry_statuses: list[int] = Field(default_factory=list)
     retry_non_idempotent: bool = False
+
+    @field_validator("attempts", mode="before")
+    @classmethod
+    def _reject_bool_attempts(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("attempts must be an integer")
+        return value
 
     @field_validator("retry_statuses")
     @classmethod
@@ -150,6 +165,20 @@ class Settings(StrictModel):
     _validate_max_upload = field_validator("max_upload_bytes", mode="before")(
         _reject_bool_max_upload
     )
+
+    @field_validator("timeout", mode="after")
+    @classmethod
+    def _validate_timeout_finite(cls, value: float | TimeoutConfig) -> float | TimeoutConfig:
+        if isinstance(value, (int, float)) and (not math.isfinite(value) or value <= 0):
+            raise ValueError("timeout must be a finite number greater than 0")
+        return value
+
+    @field_validator("workers", mode="before")
+    @classmethod
+    def _reject_bool_workers(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("workers must be an integer")
+        return value
 
     @model_validator(mode="before")
     @classmethod
@@ -514,6 +543,13 @@ class HttpRequestSpec(StrictModel):
         _reject_bool_max_upload
     )
 
+    @field_validator("timeout", mode="after")
+    @classmethod
+    def _validate_timeout_finite(cls, value: float | TimeoutConfig | None) -> float | TimeoutConfig | None:
+        if isinstance(value, (int, float)) and (not math.isfinite(value) or value <= 0):
+            raise ValueError("timeout must be a finite number greater than 0")
+        return value
+
     @model_validator(mode="before")
     @classmethod
     def _normalize_ssl(cls, value: Any) -> Any:
@@ -588,6 +624,10 @@ class RequestConfig(StrictModel):
         for name, expression in value.items():
             if not _ID_RE.match(name):
                 raise ValueError(f"extract target {name!r} is not a valid identifier")
+            if name.startswith("tasks."):
+                raise ValueError(
+                    f"extract target {name!r} uses the reserved 'tasks.' prefix"
+                )
             if not isinstance(expression, str) or not expression.strip():
                 raise ValueError(f"extract expression for {name!r} must be a non-empty string")
         return value

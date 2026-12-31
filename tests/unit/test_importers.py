@@ -1076,3 +1076,63 @@ def test_opencollection_detection_and_errors(tmp_path: Path) -> None:
     bru = make_bruno(tmp_path)
     bru_result = BrunoImporter().import_project(bru)
     assert bru_result.migration.source_format == "bruno"
+
+
+def test_importers_warn_on_plaintext_credential_like_environment_variables(tmp_path: Path) -> None:
+    bruno_src = make_bruno(tmp_path)
+    write(
+        bruno_src / "environments" / "Dev.bru",
+        """
+vars {
+  base_url: http://localhost:3000
+  api_key: plaintext-bruno-value
+}
+""",
+    )
+    bruno_result = BrunoImporter().import_project(bruno_src)
+    bruno_messages = [
+        item.message for item in bruno_result.migration.items if item.category == "secret"
+    ]
+    assert any("api_key" in message and "plaintext" in message for message in bruno_messages)
+    assert "plaintext-bruno-value" in bruno_result.files["environments/dev.yaml"]
+
+    oc_src = make_opencollection(tmp_path)
+    write(
+        oc_src / "environments" / "Development.yml",
+        """
+name: Development
+variables:
+  - name: base_url
+    value: http://localhost:3000
+  - name: api_token
+    value: plaintext-oc-value
+""",
+    )
+    from lyra.importers.opencollection import OpenCollectionImporter
+
+    oc_result = OpenCollectionImporter().import_project(oc_src)
+    oc_messages = [
+        item.message for item in oc_result.migration.items if item.category == "secret"
+    ]
+    assert any("api_token" in message and "plaintext" in message for message in oc_messages)
+    assert "plaintext-oc-value" in oc_result.files["environments/development.yaml"]
+
+
+def test_importers_do_not_follow_symlinked_entries(tmp_path: Path) -> None:
+    bruno_src = make_bruno(tmp_path)
+    try:
+        (bruno_src / "loop").symlink_to(bruno_src, target_is_directory=True)
+        (bruno_src / "outside.bru").symlink_to(tmp_path / "missing.bru")
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links are not supported")
+    bruno_result = BrunoImporter().import_project(bruno_src)
+    bruno_messages = [item.message for item in bruno_result.migration.items]
+    assert sum("Symbolic link was not followed" in message for message in bruno_messages) >= 2
+
+    oc_src = make_opencollection(tmp_path)
+    (oc_src / "loop").symlink_to(oc_src, target_is_directory=True)
+    from lyra.importers.opencollection import OpenCollectionImporter
+
+    oc_result = OpenCollectionImporter().import_project(oc_src)
+    oc_messages = [item.message for item in oc_result.migration.items]
+    assert any("Symbolic link was not followed" in message for message in oc_messages)

@@ -44,7 +44,8 @@ lyra validate PATH [--env, -e ENV]
 - collection and request files and path containment;
 - every environment file declared in `environments.files` or found in `environments.directory`,
   including environment-specific `.env` files;
-- the selected environment exists and is valid;
+- the selected environment and the configured default environment exist and are valid;
+- any `verify_tls` CA bundle path resolves to an existing file inside the project root;
 - script references stay inside the project root, resolve to existing files and define the named
   hook as callable; only references marked `optional: true` may be skipped;
 - the full dependency graph: unknown, duplicate and circular references.

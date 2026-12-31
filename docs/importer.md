@@ -21,6 +21,7 @@ Output rules for both:
 - The import command exits `0` after writing files even if manual work remains. Check the migration
   report, then run `lyra validate`.
 - Nothing is dropped silently. Skipped, inactive and unconvertible items each get a migration entry.
+- Symbolic links inside the source tree are not followed; they are reported as `unsupported`.
 
 ## JavaScript
 
@@ -86,7 +87,9 @@ Bruno environments (`environments/*.bru`, sorted) become `environments/<slug>.ya
 environment `name` set to the slug. `project.environments.default` is `development` if present,
 otherwise the first environment; if there are none, no default is set. `vars` becomes `variables`.
 `vars:secret` becomes `secrets: {name: {source: environment, key: name}}`; secret values are never
-copied, and a `manual` item explains how to provide them.
+copied, and a `manual` item explains how to provide them. Plain `vars` entries with credential-like
+names are still copied but get a `manual` warning that the generated YAML contains them in
+plaintext.
 
 Assertions use `target: operator argument`:
 
@@ -143,7 +146,8 @@ imports it directly; `lyra import bruno DIR` auto-detects it as well.
 Environments live in `environments/*.yml` (or inline `config.environments`) and become
 `environments/<slug>.yaml`. Scalar and typed values (`{type, data}`) are converted to native YAML
 types. `secret: true` entries become `secrets: {name: {source: environment, key: name}}`; their
-values are never copied and a `manual` item explains how to provide them. `disabled: true` entries
+values are never copied and a `manual` item explains how to provide them. Credential-like
+non-secret entries are copied with a `manual` plaintext warning. `disabled: true` entries
 are skipped with `partial`. `extends` inheritance is not resolved (reported `partial`). The default
 environment comes from `extensions.bruno.presets.defaultEnvironment` when present, otherwise
 `development` if present, otherwise the first environment.
@@ -187,7 +191,8 @@ Postman test scripts don't generate assertions; they are JavaScript and are extr
 rewriting.
 
 Environment JSON files need a `values` array. Each becomes `environments/<slug>.yaml` with the slug
-of the environment name (`Staging` -> `staging`). Enabled non-secret values go to `variables`.
+of the environment name (`Staging` -> `staging`). Enabled non-secret values go to `variables`;
+credential-like names not typed as `secret` are copied with a `manual` plaintext warning.
 Secrets become `secrets: {key: {source: environment, key: key}}` with a `manual` notice; their
 values are never written to YAML. Disabled entries are skipped with `partial`. Default environment
 is `development` if present, otherwise the first file in argument order.

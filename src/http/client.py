@@ -419,16 +419,20 @@ class HTTPClient:
                 # Persist Set-Cookie headers even if the transport already did.
                 self.client.cookies.extract_cookies(response)
                 if response.status_code in self.config.retry.retry_statuses and attempt < allowed:
-                    wait = self.config.retry.delay_for(attempt)
-                    if deadline is not None:
-                        wait = min(wait, max(deadline - time.monotonic(), 0.0))
-                    self.logger.warning(
-                        "Retrying %s %s after HTTP %d in %.3gs (next attempt %d/%d)",
-                        method, safe_url, response.status_code, wait, attempt + 1, allowed,
+                    remaining_budget = (
+                        None if deadline is None else deadline - time.monotonic()
                     )
-                    if wait > 0:
-                        time.sleep(wait)
-                    continue
+                    if remaining_budget is None or remaining_budget > 0:
+                        wait = self.config.retry.delay_for(attempt)
+                        if remaining_budget is not None:
+                            wait = min(wait, max(remaining_budget, 0.0))
+                        self.logger.warning(
+                            "Retrying %s %s after HTTP %d in %.3gs (next attempt %d/%d)",
+                            method, safe_url, response.status_code, wait, attempt + 1, allowed,
+                        )
+                        if wait > 0:
+                            time.sleep(wait)
+                        continue
                 measured = max(time.monotonic() - total_start, 0.0)
                 if response.elapsed is not None:
                     response_elapsed = max(response.elapsed.total_seconds(), 0.0)
